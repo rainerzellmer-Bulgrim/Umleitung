@@ -1,0 +1,28 @@
+# Produkt- und Freigabeplan · UMLEITUNG
+
+## Produkt
+Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer Draufsicht und einer Stadt, deren Verkehrs- und Versorgungssysteme das Spielfeld verändern. Eine Portion Handlung soll neue Manöver motivieren, nicht Bildschirmzeit gegen Spielzeit tauschen. Querformat, Einzelspieler, offline spielbare Missionen.
+
+- **Kostenloser Akt 1:** Drei Missionen mit einer abgeschlossenen ersten Geschichte. 01 „Letzte Verbindung“ führt Team und Stadtbefehle ein. 02 „Schichtwechsel“ testet einen anderen Zugang und gemeinsame Extraktion. 03 „Linienbruch“ verknüpft zwei Stadteingriffe mit einer Entscheidung, die den Start von Akt 2 verändert. Die Karten und Dialoge von 02/03 sind noch nicht implementiert.
+- **Freischaltung:** Eine einmalige, nicht verbrauchbare Play-Freischaltung für alle restlichen Akte. Keine Werbung, keine verbrauchbaren Käufe, kein Abo und kein Kaufhinweis mitten im Einsatz. Kaufaufforderung nur am Ende von Akt 1 oder bewusst im Kampagnenmenü, mit sichtbarem Inhalt und Preis. Ein Preis steht noch nicht fest.
+- **Bezahlte Akte:** Versprechen erst zeigen, wenn Inhalt vorhanden ist. Kein Vorverkauf einer unvollständigen Kampagne. Nach Prüfung des Lizenzmodells müssen Wiederherstellung auf einem neuen Gerät, ausstehende/abgebrochene Käufe, Rückerstattung und die Nutzung nach einem Offline-Start getestet werden. Akt 1 soll auch dann zugänglich bleiben, wenn Play Billing nicht erreichbar ist.
+
+## Meilensteine, keine Kalender-Versprechen
+| Meilenstein | Freigabekriterium |
+|---|---|
+| A · erster Gerätetest | Natives APK startet auf ARM64-Android; Touch-Trefferflächen und Lesbarkeit auf einem kleineren und auf einem großen Gerät prüfen. Aus Gesprächen mit Erstspielern prüfen, ob sie den Einsatz ohne Erklärung beginnen und aus eigenem Antrieb einen anderen Weg versuchen. |
+| B · kostenloser Akt | Alle drei Missionen sind mit Start, Sieg, Niederlage, Rückkehr und Checkpoints vollständig; kein Verlust des abgeschlossenen Fortschritts bei App-Wechsel, Prozessabbruch oder Update. Deutsch und Englisch redigiert, Lesbarkeit und Kontraste überprüft. |
+| C · verkaufsfähige Kampagne | Alle angebotenen Akte fertig, Prüfung der Store-Unterlagen, realer Testkauf und Wiederherstellung im Play-Test-Track. Keine bekannten Blocker, Abstürze, Datenverluste, Kauf- oder Fortschrittsfehler. Nicht jede theoretische Fehlerfreiheit ist beweisbar. |
+| D · Markttest | Preis und Store-Text am tatsächlich gezeigten Produkt prüfen. Nach sinnvoller Testmenge freiwilliges Feedback zum Wunsch weiterzuspielen erfassen; Produktionsstart nicht mit einem Kaufumsatzversprechen verwechseln. |
+
+## QA, die für ein Handyspiel zählt
+- Geräte mit unterschiedlich großen Displays und Leistungsprofilen. Ziel: gleichmäßige 60 FPS auf passender Hardware, stabile 30 FPS als Alternative; unter realer Wärmebelastung messen, nicht aus Desktopwerten ableiten.
+- Flugmodus, App-Wechsel, Audio-Unterbrechung, Offline-Nutzung, Unterbrechung direkt vor und nach Checkpoints, Neustart eines Einsatzes und Rückkehr in die Kampagne.
+- Regelsimulationen, versehentliche Doppeltipps, gesperrte Pfade, geteilte Truppe, Verlust des letzten Agenten, alle Enden und Versionierung des Speicherformats.
+- Android-Freigabe in einem Play-Entwicklerkonto unter Kontrolle des Eigentümers; Upload-/Signierschlüssel nie im Repo. Für neue persönliche Konten kann Google vor Produktionszugriff einen geschlossenen Test mit mindestens zwölf kontinuierlich angemeldeten Testern für 14 Tage verlangen; konkrete Kontovoraussetzungen in Play Console verifizieren.
+
+## Quellen
+- Google Play Billing: https://developer.android.com/google/play/billing/lifecycle/one-time
+- Play-Ziel-API: https://developer.android.com/google/play/requirements/target-sdk
+- Geschlossener Test: https://support.google.com/googleplay/android-developer/answer/14151465
+- Android-Export: https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html

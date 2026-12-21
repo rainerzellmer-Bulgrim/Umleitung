@@ -1,0 +1,9 @@
+.godot/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.log
+*.tmp
+.env
+build/

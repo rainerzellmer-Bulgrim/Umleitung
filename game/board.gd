@@ -1,0 +1,323 @@
+extends Node2D
+
+const G := preload("res://street.gd")
+const BACKDROP := preload("res://backdrop.gd")
+const BG := Color("#121828")
+const INK := Color("#e6edf9")
+const MUTED := Color("#b4c3db")
+const MINT := Color("#99f3d9")
+const GOLD := Color("#ffd097")
+const ROSE := Color("#ffaaa0")
+const AGENT_COL := [Color("#b7aaff"),Color("#ffd09a"),Color("#95ead0"),Color("#90c9ff")]
+const CIV := [Color("#cba58b"),Color("#a6bacf"),Color("#cbb2cd"),Color("#819fae"),Color("#d2b88a"),Color("#9eaaa5")]
+const HUD_Y := 606.0
+const START := Rect2(442,497,396,76)
+const SAVE := "user://umleitung_test_v1.json"
+var world = G.new()
+var font := ThemeDB.fallback_font
+var note := ""
+var wall_clock := 0.0
+var muted := false
+var best := INF
+var sounds: Dictionary = {}
+var last_shot := -1.0
+var _last_event_at := 0.0
+
+func _ready() -> void:
+	var backdrop := BACKDROP.new()
+	backdrop.z_index = -2
+	add_child(backdrop)
+	for s in ["order","shot","market","tram","joined","alarm","win"]:
+		var p := AudioStreamPlayer.new()
+		p.stream = load("res://assets/"+s+".wav")
+		p.volume_db = -13.0 if s=="shot" else -7.0
+		add_child(p)
+		sounds[s] = p
+	var file := FileAccess.open(SAVE,FileAccess.READ)
+	if file:
+		var record = JSON.parse_string(file.get_as_text())
+		if record is Dictionary:
+			var b = record.get("time",0)
+			if (b is float or b is int) and b > 0 and b < 166:
+				best = float(b)
+			muted = record.get("quiet",false) == true
+
+func save() -> void:
+	var f := FileAccess.open(SAVE,FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"time":best if best<INF else 0,"quiet":muted}))
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and world and world.state=="active":
+		world.paused = not world.paused
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if world and world.state=="active":
+			world.paused = true
+			for p: AudioStreamPlayer in sounds.values():
+				p.stop()
+
+func msg(s: String) -> void:
+	note = s
+	_last_event_at = wall_clock
+
+func _physics_process(dt: float) -> void:
+	world.update(dt)
+	for e in world.events:
+		if e == "win":
+			best = minf(best,world.t)
+			save()
+		if e=="joined":
+			msg("Tavi ist bei euch. Bringt sie zur markierten Abholung.")
+		elif e=="alarm":
+			msg("Kontakt mit Vektor. Befehl ändern oder Sichtlinie unterbrechen.")
+		elif e=="tram":
+			msg("Tram unterwegs. Beim Vorbeifahren blockiert sie Sicht und Laufwege.")
+		elif e=="market":
+			msg("Die Marktpassage ist offen. Passanten ändern ihren Weg.")
+		if not muted and sounds.has(e):
+			if e!="shot" or wall_clock-last_shot>0.105:
+				sounds[e].play()
+				if e=="shot":
+					last_shot=wall_clock
+	world.events.clear()
+
+func _process(dt: float) -> void:
+	wall_clock += dt
+	queue_redraw()
+
+func button_rect(i: int) -> Rect2:
+	return Rect2(19+i*150,615,142,88)
+
+func click(p: Vector2) -> void:
+	var y := p.y
+	if world.state in ["brief","win","lose"]:
+		if START.has_point(p):
+			world.reset()
+			world.state="active"
+			msg("Tavi wartet an der Klinik. Du steuerst zunächst das ganze Team.")
+		return
+	if y >= HUD_Y:
+		for i in range(4):
+			if button_rect(i).has_point(p) and world.agents[i].hp>0:
+				world.selected = i
+				return
+		if Rect2(625,615,170,88).has_point(p):
+			world.regroup()
+		elif Rect2(806,615,182,88).has_point(p):
+			world.paused = not world.paused
+		elif Rect2(1002,615,123,88).has_point(p):
+			muted = not muted
+			if muted:
+				for s: AudioStreamPlayer in sounds.values():
+					s.stop()
+			save()
+		elif Rect2(1140,615,124,88).has_point(p):
+			world.reset()
+		return
+	if y < 66:
+		return
+	var q := p - Vector2(0,66)
+	for i in range(G.BOARDS.size()):
+		if q.distance_to(G.BOARDS[i]) < 43:
+			if not world.press_city(i):
+				msg("Tram noch unterwegs." if i==0 else "Die Marktpassage ist bereits offen.")
+			return
+	var guard := -1
+	var closest := 45.0
+	for i in range(world.officers.size()):
+		var o: Dictionary = world.officers[i]
+		var dis: float = q.distance_to(o.p)
+		if o.hp>0 and dis<closest:
+			closest=dis
+			guard=i
+	if guard>=0:
+		world.target=guard
+		msg("Vektor markiert. Agenten in erreichbarer Sicht reagieren.")
+	else:
+		world.dispatch(q)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed and e.index==0:
+			click(e.position)
+	elif e is InputEventMouseButton:
+		if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			click(e.position)
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE or e.keycode==KEY_SPACE:
+			if world.state=="active":
+				world.paused = not world.paused
+		if e.keycode>=KEY_1 and e.keycode<=KEY_4 and world.state=="active":
+			var i: int = e.keycode-KEY_1
+			if world.agents[i].hp>0:
+				world.selected=i
+
+func txt(p: Vector2,s: String,size: int,col: Color=INK) -> void:
+	draw_string(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,col)
+
+func center(p: Vector2,s: String,size: int,col: Color=INK) -> void:
+	var wid := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	txt(p-Vector2(wid/2,0),s,size,col)
+
+func label(p: Vector2,s: String,col: Color=MINT) -> void:
+	var wid := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
+	draw_rect(Rect2(p-Vector2(wid/2+6,21),Vector2(wid+12,27)),Color("#121b2bea"))
+	center(p,s,21,col)
+
+func oval(p: Vector2,rx: float,ry: float,col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(24):
+		var a := i*TAU/24
+		pts.append(p+Vector2(cos(a)*rx,sin(a)*ry))
+	draw_colored_polygon(pts,col)
+
+func figure(p: Vector2,coat: Color,unit: bool=false,stride: float=0,kind: int=0)->void:
+	oval(p+Vector2(3,2),12 if unit else 9,5,Color("#07112192"))
+	var walk: float = sin(stride*0.16)*3
+	draw_line(p+Vector2(-3,-8),p+Vector2(-5+walk,1),coat.darkened(0.40),3.7,true)
+	draw_line(p+Vector2(3,-8),p+Vector2(5-walk,1),coat.darkened(0.34),3.7,true)
+	var corners := PackedVector2Array([p+Vector2(-8,-20),p+Vector2(-10,-10),p+Vector2(-5,-5),p+Vector2(6,-6),p+Vector2(10,-10),p+Vector2(7,-20)])
+	draw_colored_polygon(corners,coat)
+	draw_line(p+Vector2(-8,-18),p+Vector2(6,-20),coat.lightened(0.25),2,true)
+	draw_circle(p+Vector2(0,-23),5,coat.lightened(0.31),true,-1,true)
+	if unit:
+		draw_rect(Rect2(p+Vector2(-4,-24),Vector2(8,2)),Color("#1a293d"))
+		if kind==3:
+			draw_rect(Rect2(p+Vector2(7,-20),Vector2(7,14)),coat.darkened(0.19))
+
+func node_marker(p: Vector2,s: String,color: Color,available: bool=true) -> void:
+	var col := color if available else MUTED
+	draw_circle(p,27,Color(col,0.14),true,-1,true)
+	draw_arc(p,25,0,TAU,32,col,2,true)
+	draw_line(p+Vector2(-8,0),p+Vector2(8,0),col,2,true)
+	draw_line(p+Vector2(0,-8),p+Vector2(0,8),col,2,true)
+	label(p+Vector2(0,51),s,col)
+
+func track_render() -> void:
+	var train: Rect2 = world.tram()
+	if train.has_area():
+		draw_rect(Rect2(train.position+Vector2(5,9),train.size),Color("#070d1d99"))
+		draw_rect(train,Color("#bd824d"))
+		draw_rect(Rect2(train.position+Vector2(4,-8),train.size-Vector2(8,8)),Color("#ecc088"))
+		draw_rect(Rect2(train.position+Vector2(6,23),Vector2(train.size.x-12,9)),Color("#553b3b"))
+		for j in range(8):
+			draw_rect(Rect2(train.position+Vector2(10+j*26,24),Vector2(18,6)),Color("#ffe6a9"))
+		draw_rect(train,Color("#ffe4aa"),false,2)
+	elif world.t-world.tram_call<1.15:
+		for j in range(21):
+			draw_rect(Rect2(j*66,330,37,2),Color("#f9b37a"))
+
+func scenery() -> void:
+	draw_set_transform(Vector2(0,66))
+	if not world.market_open:
+		draw_rect(G.GATE,Color("#5a3e52"))
+		draw_rect(G.GATE.grow(-3),Color("#9a6775"),false,2)
+		for j in range(10):
+			draw_line(G.GATE.position+Vector2(2,7+j*7),G.GATE.position+Vector2(G.GATE.size.x-2,7+j*7),Color("#342939"),1)
+	else:
+		draw_rect(G.GATE,Color("#8ed8ac36"))
+	for j in range(48):
+		var p := Vector2(fposmod(j*113.0,1268)+4,fposmod(j*79+wall_clock*67,532))
+		draw_line(p,p+Vector2(-3,6),Color("#99b9e632"),1)
+	for i in range(world.residents.size()):
+		var p: Vector2 = world.point_person(i)
+		var tram: Rect2 = world.tram()
+		if tram.has_area() and tram.has_point(p):
+			continue
+		figure(p,CIV[int(world.residents[i].tone)],false,world.t*70+i*11)
+	track_render()
+	for a in world.agents:
+		var path: PackedVector2Array = a.path
+		if path.size()>0 and a.hp>0 and (world.selected<0 or a==world.agents[world.selected]):
+			var last: Vector2 = a.p
+			for p in path:
+				draw_dashed_line(last,p,Color("#a8e7d863"),1.3,7,true)
+				last = p
+	if world.t-world.dest_at<1.3:
+		draw_arc(world.dest,16,0,TAU,24,MINT,1.6,true)
+	for i in range(world.officers.size()):
+		var o: Dictionary = world.officers[i]
+		if o.hp>0:
+			if world.target==i:
+				draw_arc(o.p,24,0,TAU,30,ROSE,2.5,true)
+			figure(o.p,Color("#ca7885"),true,world.t*44,3)
+			draw_rect(Rect2(o.p+Vector2(-10,-34),Vector2(o.hp/o.max*20,3)),ROSE)
+		else:
+			draw_line(o.p+Vector2(-7,1),o.p+Vector2(8,1),Color("#ae707d"),4,true)
+	for i in range(world.agents.size()):
+		var a: Dictionary = world.agents[i]
+		if a.hp <= 0:
+			draw_line(a.p+Vector2(-8,1),a.p+Vector2(8,1),AGENT_COL[i],4,true)
+			continue
+		if world.selected<0 or world.selected==i:
+			oval(a.p,19,7,Color("#96eed753"))
+		figure(a.p,AGENT_COL[i],true,a.pace,i)
+		if world.t-a.hit<0.15:
+			draw_arc(a.p+Vector2(0,-12),14,0,TAU,20,ROSE,2,true)
+		draw_rect(Rect2(a.p+Vector2(-13,-37),Vector2(26,4)),BG)
+		draw_rect(Rect2(a.p+Vector2(-13,-37),Vector2(a.hp/a.max*26,4)),MINT)
+	figure(world.escorted,GOLD,true,world.t*58 if world.joined else 0)
+	if world.joined:
+		label(world.escorted+Vector2(0,25),"Tavi",GOLD)
+	else:
+		node_marker(G.CONTACT,"Tavi",GOLD)
+	for f in world.fx:
+		draw_line(f.a+Vector2(0,-14),f.b+Vector2(0,-13),f.color,2.4,true)
+	if world.joined:
+		node_marker(G.EXTRACT,"ABHOLUNG",GOLD)
+	var dt: float = world.t-world.tram_call
+	node_marker(G.BOARDS[0],"TRAM RUFEN" if dt >= 10 else "TRAM AKTIV",MINT,dt>=10)
+	node_marker(G.BOARDS[1],"MARKT ÖFFNEN" if not world.market_open else "MARKT OFFEN",MINT,not world.market_open)
+	draw_set_transform(Vector2.ZERO)
+
+func button(r: Rect2,name: String,sub: String="",on: bool=false,col: Color=MINT) -> void:
+	draw_rect(r,Color("#314153") if on else Color("#202b40"))
+	draw_rect(r,col if on else Color("#526278"),false,2)
+	center(r.position+Vector2(r.size.x/2,36 if not sub.is_empty() else 53),name,27,INK)
+	if not sub.is_empty():
+		center(r.position+Vector2(r.size.x/2,65),sub,19,col)
+
+func _draw() -> void:
+	scenery()
+	draw_rect(Rect2(0,0,1280,66),BG)
+	draw_line(Vector2(0,65),Vector2(1280,65),Color("#465870"),1)
+	txt(Vector2(19,40),"UMLEITUNG",29,INK)
+	txt(Vector2(260,40),"LETZTE VERBINDUNG",23,MUTED)
+	var head := "KLINIK 06"
+	if world.state=="active":
+		head = "ABHOLUNG" if world.joined else "TAVI ERREICHEN"
+		txt(Vector2(1053,39),"ALARM" if world.t<world.risk_until else "UNAUFFÄLLIG",23,ROSE if world.t<world.risk_until else MINT)
+	txt(Vector2(718,39),head,25,GOLD)
+	draw_rect(Rect2(0,HUD_Y,1280,114),BG)
+	for i in range(4):
+		var a: Dictionary = world.agents[i]
+		button(button_rect(i),G.CREW[i],str(ceili(a.hp))+" LP",world.selected==i or world.selected<0,AGENT_COL[i])
+	button(Rect2(625,615,170,88),"Sammeln","Vier als Team")
+	button(Rect2(806,615,182,88),"Weiter" if world.paused else "Pause","Befehle planen",world.paused)
+	button(Rect2(1002,615,123,88),"Ton aus" if muted else "Ton an")
+	button(Rect2(1140,615,124,88),"Menü")
+	if not note.is_empty() and wall_clock-_last_event_at<6 and world.state=="active":
+		label(Vector2(640,596),note,GOLD)
+	if world.paused and world.state=="active":
+		label(Vector2(640,114),"TAKTIKPAUSE · Befehle gehen trotzdem",GOLD)
+	if world.state!="active":
+		draw_rect(Rect2(0,0,1280,720),Color("#0a0f1abd"))
+		draw_rect(Rect2(303,143,674,463),Color("#19243af8"))
+		draw_rect(Rect2(303,143,674,463),Color("#839cb2"),false,2)
+		center(Vector2(640,198),"AKT 1 · ENTWICKLUNGSBUILD / SZENE 01",22,MINT)
+		if world.state=="brief":
+			center(Vector2(640,275),"LETZTE VERBINDUNG",48,INK)
+			center(Vector2(640,351),"Hol Tavi von der Klinik und bring sie zur Abholung.",24,INK)
+			center(Vector2(640,394),"Boden antippen: Team bewegen. Knoten antippen: Stadt ändern.",21,MUTED)
+			center(Vector2(640,438),"Tram und Marktpassage können deinen Rückweg verändern.",21,MUTED)
+			button(START,"Einsatz starten","")
+		elif world.state=="win":
+			center(Vector2(640,272),"TAVI IST SICHER",49,MINT)
+			center(Vector2(640,350),"Zeit %d s   ·   Alarme %d   ·   Eingriffe %d" % [ceili(world.t),world.incidents,world.switches],25,INK)
+			center(Vector2(640,394),"Bestzeit %d s · Was ändert sich, wenn du anders zurückgehst?" % ceili(best),20,MUTED)
+			button(START,"Noch einmal","")
+		else:
+			center(Vector2(640,278),"EINSATZ BEENDET",47,ROSE)
+			center(Vector2(640,349),"Versuche es über die Marktpassage oder mit der Tram.",23,INK)
+			center(Vector2(640,392),"Die Sicherheitskräfte sehen nicht durch Gebäude oder den Zug.",20,MUTED)
+			button(START,"Neu starten","")
