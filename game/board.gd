@@ -157,7 +157,7 @@ func click(p: Vector2) -> void:
 		return
 	var q := p - Vector2(0,66)
 	for i in range(G.BOARDS.size()):
-		if q.distance_to(G.BOARDS[i]) < 43:
+		if city_hit(i,q):
 			if not world.press_city(i):
 				msg("Tram noch unterwegs." if i==0 else "Die Marktpassage ist bereits offen.")
 			return
@@ -200,9 +200,12 @@ func center(p: Vector2,s: String,size: int,col: Color=INK) -> void:
 	var wid := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	txt(p-Vector2(wid/2,0),s,size,col)
 
-func label(p: Vector2,s: String,col: Color=MINT) -> void:
+func label_rect(p: Vector2,s: String) -> Rect2:
 	var wid := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
-	draw_rect(Rect2(p-Vector2(wid/2+6,21),Vector2(wid+12,27)),Color("#121b2bea"))
+	return Rect2(p-Vector2(wid/2+6,21),Vector2(wid+12,27))
+
+func label(p: Vector2,s: String,col: Color=MINT) -> void:
+	draw_rect(label_rect(p,s),Color("#121b2bea"))
 	center(p,s,21,col)
 
 func oval(p: Vector2,rx: float,ry: float,col: Color) -> void:
@@ -226,13 +229,25 @@ func figure(p: Vector2,coat: Color,unit: bool=false,stride: float=0,kind: int=0)
 		if kind==3:
 			draw_rect(Rect2(p+Vector2(7,-20),Vector2(7,14)),coat.darkened(0.19))
 
+func city_label(i: int) -> String:
+	if i==0:
+		return "TRAM RUFEN" if world.t-world.tram_call>=10 else "TRAM AKTIV"
+	return "MARKT OFFEN" if world.market_open else "MARKT ÖFFNEN"
+
+func marker_label_pos(p: Vector2) -> Vector2:
+	return p+Vector2(0,51)
+
+func city_hit(i: int,q: Vector2) -> bool:
+	var p: Vector2 = G.BOARDS[i]
+	return q.distance_to(p)<43 or label_rect(marker_label_pos(p),city_label(i)).has_point(q)
+
 func node_marker(p: Vector2,s: String,color: Color,available: bool=true) -> void:
 	var col := color if available else MUTED
 	draw_circle(p,27,Color(col,0.14),true,-1,true)
 	draw_arc(p,25,0,TAU,32,col,2,true)
 	draw_line(p+Vector2(-8,0),p+Vector2(8,0),col,2,true)
 	draw_line(p+Vector2(0,-8),p+Vector2(0,8),col,2,true)
-	label(p+Vector2(0,51),s,col)
+	label(marker_label_pos(p),s,col)
 
 func track_render() -> void:
 	var train: Rect2 = world.tram()
@@ -307,8 +322,8 @@ func scenery() -> void:
 	if world.joined:
 		node_marker(G.EXTRACT,"ABHOLUNG",GOLD)
 	var dt: float = world.t-world.tram_call
-	node_marker(G.BOARDS[0],"TRAM RUFEN" if dt >= 10 else "TRAM AKTIV",MINT,dt>=10)
-	node_marker(G.BOARDS[1],"MARKT ÖFFNEN" if not world.market_open else "MARKT OFFEN",MINT,not world.market_open)
+	node_marker(G.BOARDS[0],city_label(0),MINT,dt>=10)
+	node_marker(G.BOARDS[1],city_label(1),MINT,not world.market_open)
 	draw_set_transform(Vector2.ZERO)
 
 func button(r: Rect2,name: String,sub: String="",on: bool=false,col: Color=MINT) -> void:

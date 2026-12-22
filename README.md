@@ -1,12 +1,12 @@
 # UMLEITUNG
-Originales Cyberpunk-Echtzeit-Taktikspiel für Android. Natives Godot-Projekt, kein WebView, kein Server, kein Konto. Spielstand 0.1.2: interner Vertical Slice **Letzte Verbindung**. Nicht für den Verkauf oder öffentliche Store-Einreichung.
+Originales Cyberpunk-Echtzeit-Taktikspiel für Android. Natives Godot-Projekt, kein WebView, kein Server, kein Konto. Spielstand 0.1.3: interner Vertical Slice **Letzte Verbindung**. Nicht für den Verkauf oder öffentliche Store-Einreichung.
 
 ## Start
 Öffne `game/project.godot` in Godot 4.8 und starte das Projekt. Auf Android startet der Build als **UMLEITUNG Playtest**. Getestetes Artefaktformat: ARM64, minSdk 24, targetSdk 36, Debug-Signatur. Kein angeschlossenes Android-Gerät war für eine Ausführung verfügbar.
 
 - Tippe auf die Straße, um das Team zu bewegen. Tippe auf ein Porträt, um einzeln zu befehlen. **Sammeln** bringt die vier Agenten zusammen.
 - Tavi steht an der Klinik. Komm mit einem Agenten nahe heran und führe sie nach Südwesten zur Abholung.
-- Die Marktpassage öffnet einen Weg und ändert den Fußgängerstrom. Die Tram blockiert kurz Sichtlinien und Durchgänge. Versuche einmal direkt und einmal mit einem Eingriff zurückzukommen.
+- Tippe auf das Symbol oder die Beschriftung der Stadtknoten. Die Marktpassage öffnet einen Weg und ändert den Fußgängerstrom. Die Tram blockiert kurz Sichtlinien und Durchgänge. Versuche einmal direkt und einmal mit einem Eingriff zurückzukommen.
 - In der Pause kannst du weiter Befehle setzen. Hintergrundwechsel pausiert und speichert den Einsatz. Alle fünf Sekunden wird ein lokaler Missionscheckpoint aktualisiert; nach einem Prozessneustart wird er pausiert wiederhergestellt. Menü, Sieg und Niederlage verwerfen den laufenden Checkpoint. Bestzeit und Toneinstellung werden separat gespeichert.
 
 ## Entwickeln

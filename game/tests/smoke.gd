@@ -88,9 +88,20 @@ func begin() -> void:
 	tap.pressed=true
 	scene._input(tap)
 	check(scene.world.state=="active","Start opens live board")
-	tap.position=Vector2(671,480)
+	tap.position=Vector2(671,526)
 	scene._input(tap)
-	check(scene.world.tram_call>=0,"On-screen city control calls tram")
+	check(scene.world.tram_call>=0,"Tapping tram label calls tram")
+	check(scene.world.dest==Vector2(-1,-1),"Tram label does not issue move order")
+	tap.position=Vector2(296,492)
+	scene._input(tap)
+	check(scene.world.market_open and scene.world.dest==Vector2(-1,-1),"Tapping market label opens market without moving team")
+	scene._input(tap)
+	check(scene.world.switches==2 and scene.world.dest==Vector2(-1,-1),"Disabled label consumes tap without move order")
+	var edge: Vector2 = scene.label_rect(scene.marker_label_pos(G.BOARDS[0]),scene.city_label(0)).end-Vector2(1,1)
+	check(scene.city_hit(0,edge),"Visible label edge also accepts taps")
+	tap.position=Vector2(510,450)
+	scene._input(tap)
+	check(scene.world.dest==Vector2(510,384),"Adjacent road still accepts normal move order")
 	scene._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(scene.world.paused,"App background automatically pauses")
 	scene.click(Vector2(881,660))
@@ -101,6 +112,26 @@ func begin() -> void:
 	check(scene.world.state=="brief","Menu restores opening view")
 	scene.discard_checkpoint()
 	scene.free()
+	var settings_path := "user://smoke_qa_best.json"
+	if FileAccess.file_exists(settings_path):
+		DirAccess.remove_absolute(settings_path)
+	scene = MAIN.instantiate()
+	scene.checkpoint_path="user://smoke_qa_checkpoint.json"
+	scene.record_path=settings_path
+	root.add_child(scene)
+	scene.click(Vector2(640,536))
+	scene.click(Vector2(1050,660))
+	check(scene.muted and scene.best==INF,"Fresh player can mute before first victory")
+	scene.discard_checkpoint()
+	scene.free()
+	scene = MAIN.instantiate()
+	scene.checkpoint_path="user://smoke_qa_checkpoint.json"
+	scene.record_path=settings_path
+	root.add_child(scene)
+	check(scene.muted and scene.best==INF,"Mute persists with no best time")
+	scene.discard_checkpoint()
+	scene.free()
+	DirAccess.remove_absolute(settings_path)
 	print("FAILED COUNT: ",failed)
 	quit(failed)
 
