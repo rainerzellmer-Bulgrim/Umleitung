@@ -2,7 +2,7 @@
 Originales Cyberpunk-Echtzeit-Taktikspiel für Android. Natives Godot-Projekt, kein WebView, kein Server, kein Konto. Spielstand 0.1.3: interner Vertical Slice **Letzte Verbindung**. Nicht für den Verkauf oder öffentliche Store-Einreichung.
 
 ## Start
-Öffne `game/project.godot` in Godot 4.8 und starte das Projekt. Auf Android startet der Build als **UMLEITUNG Playtest**. Getestetes Artefaktformat: ARM64, minSdk 24, targetSdk 36, Debug-Signatur. Kein angeschlossenes Android-Gerät war für eine Ausführung verfügbar.
+Öffne `game/project.godot` in Godot 4.8 und starte das Projekt. Auf Android startet der Build ab 0.1.3 als **UMLEITUNG Dev** mit der Paket-ID `at.umleitung.playtest.dev`. Der frühere Playtest bleibt dadurch separat installiert; die lokalen Spielstände werden nicht übertragen. Der Dev-Build ist keine Produktions-App. Getestetes Artefaktformat: ARM64, minSdk 24, targetSdk 36, Debug-Signatur. Kein angeschlossenes Android-Gerät war für eine Ausführung verfügbar.
 
 - Tippe auf die Straße, um das Team zu bewegen. Tippe auf ein Porträt, um einzeln zu befehlen. **Sammeln** bringt die vier Agenten zusammen.
 - Tavi steht an der Klinik. Komm mit einem Agenten nahe heran und führe sie nach Südwesten zur Abholung.
