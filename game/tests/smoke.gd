@@ -77,7 +77,11 @@ func begin() -> void:
 	advance(w,0.2)
 	check(w.state=="lose","Timeout fails gracefully")
 	var scene = MAIN.instantiate()
+	scene.checkpoint_path="user://smoke_qa_checkpoint.json"
+	scene.record_path="user://smoke_qa_best.json"
+	scene.discard_checkpoint()
 	root.add_child(scene)
+	scene.muted=true
 	var tap := InputEventScreenTouch.new()
 	tap.index=0
 	tap.position=Vector2(640,536)
@@ -95,6 +99,8 @@ func begin() -> void:
 	check(scene.world.paused,"Pause button wired")
 	scene.click(Vector2(1164,661))
 	check(scene.world.state=="brief","Menu restores opening view")
+	scene.discard_checkpoint()
+	scene.free()
 	print("FAILED COUNT: ",failed)
 	quit(failed)
 

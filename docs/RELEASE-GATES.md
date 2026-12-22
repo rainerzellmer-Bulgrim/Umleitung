@@ -26,3 +26,8 @@ Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer
 - Play-Ziel-API: https://developer.android.com/google/play/requirements/target-sdk
 - Geschlossener Test: https://support.google.com/googleplay/android-developer/answer/14151465
 - Android-Export: https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html
+
+## 0.1.2 · Missionscheckpoint
+- Versionierter lokaler JSON-Checkpoint für Szene 01; speichert Team, laufende Befehle, Tavi, Patrouillen, Verkehrs- und Alarmzustand. Wiederaufnahme startet grundsätzlich pausiert.
+- Alle fünf Sekunden und bei App-Pause wird ein vollständiger Snapshot geschrieben. Die bestehende Datei wird erst nach dem Schreiben ersetzt; ein unvollständiges temporäres File wird ignoriert. Unbekannte oder ungültige Formate fallen auf das Briefing zurück.
+- Automatisiert geprüft: laufende Mission, Wiederaufnahme in einem neuen Godot-Prozess, alter Snapshot nach unterbrochenem Dateischreibvorgang, beschädigte Daten, Menü, Sieg und Niederlage. CPU-Tests ersetzen weder einen Android-Gerätetest noch eine Prüfung bei Stromverlust.

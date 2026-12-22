@@ -1,6 +1,7 @@
 extends Node2D
 
 const G := preload("res://street.gd")
+const CHECKPOINT := preload("res://checkpoint.gd")
 const BACKDROP := preload("res://backdrop.gd")
 const BG := Color("#121828")
 const INK := Color("#e6edf9")
@@ -22,6 +23,10 @@ var best := INF
 var sounds: Dictionary = {}
 var last_shot := -1.0
 var _last_event_at := 0.0
+var checkpoint_path := CHECKPOINT.PATH
+var record_path := SAVE
+var checkpoint_elapsed := 0.0
+var restored := false
 
 func _ready() -> void:
 	var backdrop := BACKDROP.new()
@@ -33,7 +38,7 @@ func _ready() -> void:
 		p.volume_db = -13.0 if s=="shot" else -7.0
 		add_child(p)
 		sounds[s] = p
-	var file := FileAccess.open(SAVE,FileAccess.READ)
+	var file := FileAccess.open(record_path,FileAccess.READ)
 	if file:
 		var record = JSON.parse_string(file.get_as_text())
 		if record is Dictionary:
@@ -42,19 +47,42 @@ func _ready() -> void:
 				best = float(b)
 			muted = record.get("quiet",false) == true
 
+	var previous = CHECKPOINT.read(checkpoint_path)
+	if previous:
+		world = previous
+		restored = true
+		msg("Einsatz wiederhergestellt. Tippe auf Weiter.")
+	elif FileAccess.file_exists(checkpoint_path):
+		CHECKPOINT.clear(checkpoint_path)
+		msg("Der letzte Einsatz konnte nicht wiederhergestellt werden.")
+
+func save_checkpoint() -> void:
+	checkpoint_elapsed = 0.0
+	if world.state=="active" and not CHECKPOINT.write(world,checkpoint_path):
+		msg("Spielstand konnte nicht gespeichert werden.")
+
+func discard_checkpoint() -> void:
+	restored = false
+	checkpoint_elapsed = 0.0
+	if not CHECKPOINT.clear(checkpoint_path):
+		push_warning("Mission checkpoint could not be removed")
+
 func save() -> void:
-	var f := FileAccess.open(SAVE,FileAccess.WRITE)
+	var f := FileAccess.open(record_path,FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"time":best if best<INF else 0,"quiet":muted}))
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and world and world.state=="active":
 		world.paused = not world.paused
+		restored = false
+		save_checkpoint()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if world and world.state=="active":
 			world.paused = true
 			for p: AudioStreamPlayer in sounds.values():
 				p.stop()
+			save_checkpoint()
 
 func msg(s: String) -> void:
 	note = s
@@ -63,6 +91,8 @@ func msg(s: String) -> void:
 func _physics_process(dt: float) -> void:
 	world.update(dt)
 	for e in world.events:
+		if e in ["win","lose"]:
+			discard_checkpoint()
 		if e == "win":
 			best = minf(best,world.t)
 			save()
@@ -83,6 +113,10 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	wall_clock += dt
+	if world.state=="active":
+		checkpoint_elapsed += dt
+		if checkpoint_elapsed >= 5.0:
+			save_checkpoint()
 	queue_redraw()
 
 func button_rect(i: int) -> Rect2:
@@ -92,8 +126,10 @@ func click(p: Vector2) -> void:
 	var y := p.y
 	if world.state in ["brief","win","lose"]:
 		if START.has_point(p):
+			discard_checkpoint()
 			world.reset()
 			world.state="active"
+			save_checkpoint()
 			msg("Tavi wartet an der Klinik. Du steuerst zunächst das ganze Team.")
 		return
 	if y >= HUD_Y:
@@ -105,6 +141,8 @@ func click(p: Vector2) -> void:
 			world.regroup()
 		elif Rect2(806,615,182,88).has_point(p):
 			world.paused = not world.paused
+			restored = false
+			save_checkpoint()
 		elif Rect2(1002,615,123,88).has_point(p):
 			muted = not muted
 			if muted:
@@ -112,6 +150,7 @@ func click(p: Vector2) -> void:
 					s.stop()
 			save()
 		elif Rect2(1140,615,124,88).has_point(p):
+			discard_checkpoint()
 			world.reset()
 		return
 	if y < 66:
@@ -147,6 +186,8 @@ func _input(e: InputEvent) -> void:
 		if e.keycode==KEY_ESCAPE or e.keycode==KEY_SPACE:
 			if world.state=="active":
 				world.paused = not world.paused
+				restored = false
+				save_checkpoint()
 		if e.keycode>=KEY_1 and e.keycode<=KEY_4 and world.state=="active":
 			var i: int = e.keycode-KEY_1
 			if world.agents[i].hp>0:
@@ -299,7 +340,7 @@ func _draw() -> void:
 	if not note.is_empty() and wall_clock-_last_event_at<6 and world.state=="active":
 		label(Vector2(640,596),note,GOLD)
 	if world.paused and world.state=="active":
-		label(Vector2(640,114),"TAKTIKPAUSE · Befehle gehen trotzdem",GOLD)
+		label(Vector2(640,114),"EINSATZ WIEDERHERGESTELLT · Weiter tippen" if restored else "TAKTIKPAUSE · Befehle gehen trotzdem",GOLD)
 	if world.state!="active":
 		draw_rect(Rect2(0,0,1280,720),Color("#0a0f1abd"))
 		draw_rect(Rect2(303,143,674,463),Color("#19243af8"))
@@ -310,6 +351,8 @@ func _draw() -> void:
 			center(Vector2(640,351),"Hol Tavi von der Klinik und bring sie zur Abholung.",24,INK)
 			center(Vector2(640,394),"Boden antippen: Team bewegen. Knoten antippen: Stadt ändern.",21,MUTED)
 			center(Vector2(640,438),"Tram und Marktpassage können deinen Rückweg verändern.",21,MUTED)
+			if not note.is_empty() and wall_clock-_last_event_at<6:
+				center(Vector2(640,470),note,19,GOLD)
 			button(START,"Einsatz starten","")
 		elif world.state=="win":
 			center(Vector2(640,272),"TAVI IST SICHER",49,MINT)
