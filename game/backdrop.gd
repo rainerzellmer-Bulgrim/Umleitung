@@ -1,6 +1,7 @@
 extends Node2D
 
 const G := preload("res://street.gd")
+var shift := false
 const PAL := [Color("#8fc8ef"),Color("#e79d89"),Color("#83e4d3"),Color("#b09bd3"),Color("#f5ba88")]
 
 func slab(r: Rect2, h: float, col: Color) -> void:
@@ -29,15 +30,18 @@ func slab(r: Rect2, h: float, col: Color) -> void:
 		draw_rect(Rect2(r.get_center()+Vector2(-4,-58),Vector2(8,26)),col)
 		draw_string(texture,Vector2(p.x+65,q.y-25),"KLINIK 06",HORIZONTAL_ALIGNMENT_LEFT,-1,18,col)
 	elif r.position.x == 34:
-		draw_string(texture,Vector2(p.x+50,q.y-25),"NACHTMARKT",HORIZONTAL_ALIGNMENT_LEFT,-1,18,col)
+		draw_string(texture,Vector2(p.x+50,q.y-25),"DEPOT 06" if shift else "NACHTMARKT",HORIZONTAL_ALIGNMENT_LEFT,-1,18,col)
 	elif r.position.x == 760:
 		draw_string(texture,Vector2(p.x+69,q.y-25),"VEKTOR",HORIZONTAL_ALIGNMENT_LEFT,-1,18,col)
 
 func _draw() -> void:
 	draw_set_transform(Vector2(0,66))
-	draw_rect(Rect2(Vector2.ZERO,G.AREA),Color("#192238"))
+	draw_rect(Rect2(Vector2.ZERO,G.AREA),Color("#292a39") if shift else Color("#192238"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6117
+	if shift:
+		for j in range(8):
+			draw_line(Vector2(0,j*67),Vector2(1280,j*67),Color("#f5ba8810"),2)
 	var ways := [
 		PackedVector2Array([Vector2(0,181), Vector2(314,181),Vector2(549,180),Vector2(740,176),Vector2(1280,176)]),
 		PackedVector2Array([Vector2(0,386), Vector2(602,386),Vector2(1280,386)]),

@@ -22,7 +22,7 @@ static func capture(w) -> Dictionary:
 	var officers := []
 	for o in w.officers:
 		officers.append({"p":vec(o.p),"hp":o.hp,"path":points(o.path),"k":o.k,"shot":o.shot,"hit":o.hit})
-	return {"version":VERSION,"mission":"last_connection","t":w.t,"joined":w.joined,
+	return {"version":VERSION,"mission":w.mission,"t":w.t,"joined":w.joined,
 		"escorted":vec(w.escorted),"contact_path":points(w.contact_path),"contact_refresh":w.contact_refresh,
 		"selected":w.selected,"target":w.target,"risk_until":w.risk_until,"incidents":w.incidents,
 		"tram_call":w.tram_call,"market_open":w.market_open,"switches":w.switches,
@@ -57,11 +57,13 @@ static func unpack_path(v: Array) -> PackedVector2Array:
 	return result
 
 static func valid(d: Variant) -> bool:
-	if not d is Dictionary or d.get("version")!=VERSION or d.get("mission")!="last_connection":
+	if not d is Dictionary or d.get("version")!=VERSION or not d.get("mission") in G.MISSIONS:
 		return false
 	if not number(d.get("t"),0,165):
 		return false
 	var t: float = d.t
+	var shift: bool = d.mission=="shift_change"
+	var tracks: Array = G.SHIFT_CYCLES if shift else G.CYCLES
 	for k in ["joined","market_open"]:
 		if not d.get(k) is bool:
 			return false
@@ -75,7 +77,7 @@ static func valid(d: Variant) -> bool:
 		return false
 	if not integer(d.get("incidents"),0,10000) or not integer(d.get("switches"),0,10000):
 		return false
-	if not d.get("agents") is Array or d.agents.size()!=4 or not d.get("officers") is Array or d.officers.size()!=G.CYCLES.size():
+	if not d.get("agents") is Array or d.agents.size()!=4 or not d.get("officers") is Array or d.officers.size()!=tracks.size():
 		return false
 	var alive := false
 	for i in range(4):
@@ -85,11 +87,11 @@ static func valid(d: Variant) -> bool:
 		alive = alive or a.hp>0
 	if not alive:
 		return false
-	for i in range(G.CYCLES.size()):
+	for i in range(tracks.size()):
 		var o: Variant = d.officers[i]
-		if not actor_ok(o,78,t) or not integer(o.get("k"),0,G.CYCLES[i].size()-1):
+		if not actor_ok(o,78,t) or not integer(o.get("k"),0,tracks[i].size()-1):
 			return false
-	if not d.get("residents") is Array or d.residents.size()!=38:
+	if not d.get("residents") is Array or d.residents.size()!=(62 if shift else 38):
 		return false
 	for u in d.residents:
 		if not number(u,0,1):
@@ -102,7 +104,7 @@ static func actor_ok(a: Variant, max_hp: float, t: float) -> bool:
 static func restore(d: Variant):
 	if not valid(d):
 		return null
-	var w = G.new()
+	var w = G.new(d.mission)
 	w.state="active"
 	w.paused=true
 	for k in ["t","contact_refresh","risk_until","tram_call","dest_at","scatter"]:

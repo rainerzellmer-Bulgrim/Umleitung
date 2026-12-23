@@ -13,6 +13,20 @@ const GATE := Rect2(265, 238, 65, 87)
 const BOARDS := [Vector2(671,414),Vector2(296,380)]
 const CONTACT := Vector2(1068,154)
 const EXTRACT := Vector2(88,455)
+const SHIFT_CONTACT := Vector2(296,181)
+const SHIFT_EXTRACT := Vector2(1110,154)
+const SHIFT_START := Vector2(1100,425)
+const SHIFT_CYCLES := [
+	[Vector2(855,178),Vector2(1020,174),Vector2(1000,323),Vector2(980,392),Vector2(697,389),Vector2(704,168)],
+	[Vector2(307,104),Vector2(300,190),Vector2(310,343),Vector2(320,410)],
+	[Vector2(627,120),Vector2(630,210),Vector2(567,200),Vector2(561,108)]
+]
+const SHIFT_RELEASED_CYCLES := [
+	SHIFT_CYCLES[0],
+	[Vector2(320,410),Vector2(445,389),Vector2(515,391),Vector2(320,389)],
+	SHIFT_CYCLES[2]
+]
+const MISSIONS := ["last_connection","shift_change"]
 const CREW := ["Nika","Ivo","Tessa","Rook"]
 const CYCLES := [
 	[Vector2(862,173),Vector2(1030,174),Vector2(998,323),Vector2(979,365),Vector2(697,365),Vector2(704,168)],
@@ -20,6 +34,7 @@ const CYCLES := [
 	[Vector2(627,120),Vector2(630,210),Vector2(567,200),Vector2(561,108)]
 ]
 
+var mission := "last_connection"
 var nav := AStarGrid2D.new()
 var agents: Array[Dictionary] = []
 var officers: Array[Dictionary] = []
@@ -51,15 +66,57 @@ var dest_at := -99.0
 var scatter := 0.0
 var _rng := RandomNumberGenerator.new()
 
-func _init() -> void:
+func _init(id: String="last_connection") -> void:
+	mission = id if id in MISSIONS else MISSIONS[0]
 	reset()
+
+func is_shift() -> bool:
+	return mission=="shift_change"
+
+func contact() -> Vector2:
+	return SHIFT_CONTACT if is_shift() else CONTACT
+
+func extraction() -> Vector2:
+	return SHIFT_EXTRACT if is_shift() else EXTRACT
+
+func contact_name() -> String:
+	return "Mara" if is_shift() else "Tavi"
+
+func patrols() -> Array:
+	if is_shift():
+		return SHIFT_RELEASED_CYCLES if market_open else SHIFT_CYCLES
+	return CYCLES
+
+func resident_count() -> int:
+	return 62 if is_shift() else 38
+
+func visible_residents() -> int:
+	return 38 if is_shift() and not market_open else resident_count()
+
+func all_at_extraction() -> bool:
+	var alive := 0
+	for a in agents:
+		if a.hp>0:
+			alive += 1
+			if a.p.distance_to(extraction())>78:
+				return false
+	return alive>0
+
+func extraction_count() -> Vector2i:
+	var result := Vector2i.ZERO
+	for a in agents:
+		if a.hp>0:
+			result.y+=1
+			if a.p.distance_to(extraction())<=78:
+				result.x+=1
+	return result
 
 func reset() -> void:
 	t = 0.0
 	state = "brief"
 	paused = false
 	joined = false
-	escorted = CONTACT
+	escorted = contact()
 	contact_refresh = 0.0
 	contact_path.clear()
 	selected = -1
@@ -79,12 +136,12 @@ func reset() -> void:
 	officers.clear()
 	_rng.seed = 7134
 	for i in range(4):
-		agents.append({"p": Vector2(143 + (i % 2)*30, 421 + (i / 2)*22), "hp": 105.0 if i < 3 else 138.0,
+		agents.append({"p": (SHIFT_START if is_shift() else Vector2(143,421)) + Vector2((i % 2)*30,(i / 2)*22), "hp": 105.0 if i < 3 else 138.0,
 			"max":105.0 if i < 3 else 138.0,"path":PackedVector2Array(),"goal":Vector2(-1,-1),"shot":0.0,"hit":-2.0,"pace":0.0})
-	for i in range(CYCLES.size()):
-		officers.append({"p": CYCLES[i][0],"hp":78.0,"max":78.0,"k":1,"path":PackedVector2Array(),"shot":2.0+i,"hit":-2.0})
-	for i in range(38):
-		residents.append({"l":i%4, "u":_rng.randf(), "dir":1 if i%3>0 else -1, "pace":_rng.randf_range(0.025,0.07), "bias":_rng.randf_range(-10,10), "tone":i%6})
+	for i in range(patrols().size()):
+		officers.append({"p": patrols()[i][0],"hp":78.0,"max":78.0,"k":1,"path":PackedVector2Array(),"shot":2.0+i,"hit":-2.0})
+	for i in range(resident_count()):
+		residents.append({"l":i%4, "u":_rng.randf(), "dir":1 if i>=38 or i%3>0 else -1, "pace":_rng.randf_range(0.025,0.07), "bias":_rng.randf_range(-10,10), "tone":i%6})
 	rebuild()
 
 func rebuild() -> void:
@@ -194,12 +251,24 @@ func press_city(i: int) -> bool:
 		for a in agents:
 			if a.hp > 0 and a.goal.x >= 0:
 				a.path = route(a.p,a.goal)
+		if is_shift():
+			# The depot opens; its patrol takes over the worker corridor.
+			officers[1].path=PackedVector2Array()
+			officers[1].k=0
+			for worker in range(38,residents.size()):
+				residents[worker].u=float(worker-38)/24.0*0.12
+				residents[worker].dir=1
 		events.append("market")
 	switches += 1
 	return true
 
 func point_person(i: int) -> Vector2:
 	var a: Dictionary = residents[i]
+	if is_shift() and i>=38:
+		# Two streams leave the depot and cross the southern concourse.
+		var u: float = a.u
+		var p := Vector2(296,326).lerp(Vector2(296,389),u/0.18) if u<0.18 else Vector2(296,389).lerp(Vector2(1245,389),(u-0.18)/0.82)
+		return p+Vector2(0,float(a.bias))
 	var path: Array = civilian_paths[a.l]
 	var start: Vector2 = path[0]
 	var end: Vector2 = path[1]
@@ -237,7 +306,7 @@ func shoot(from: Dictionary,to: Dictionary,team: bool,damage: float) -> void:
 func _contact(dt: float) -> void:
 	if not joined:
 		for a in agents:
-			if a.hp > 0 and a.p.distance_to(CONTACT) < 33.0:
+			if a.hp > 0 and a.p.distance_to(contact()) < 33.0:
 				joined = true
 				events.append("joined")
 				break
@@ -262,7 +331,7 @@ func _contact(dt: float) -> void:
 		walk(row,91,dt)
 		escorted = row.p
 		contact_path = row.path
-	if escorted.distance_to(EXTRACT) < 48:
+	if escorted.distance_to(extraction()) < 48 and (not is_shift() or all_at_extraction()):
 		state = "win"
 		events.append("win")
 
@@ -297,7 +366,7 @@ func update(dt: float) -> void:
 				o.shot = t+0.74
 		else:
 			if o.path.is_empty():
-				var track: Array = CYCLES[i]
+				var track: Array = patrols()[i]
 				o.path = route(o.p,track[int(o.k)])
 				o.k = (o.k+1)%track.size()
 			walk(o,70,dt)
@@ -325,6 +394,6 @@ func update(dt: float) -> void:
 	var alive := 0
 	for a in agents:
 		alive += int(a.hp > 0)
-	if alive == 0 or t > 165:
+	if state!="win" and (alive == 0 or t > 165):
 		state = "lose"
 		events.append("lose")

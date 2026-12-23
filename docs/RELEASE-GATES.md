@@ -3,7 +3,7 @@
 ## Produkt
 Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer Draufsicht und einer Stadt, deren Verkehrs- und Versorgungssysteme das Spielfeld verändern. Eine Portion Handlung soll neue Manöver motivieren, nicht Bildschirmzeit gegen Spielzeit tauschen. Querformat, Einzelspieler, offline spielbare Missionen.
 
-- **Kostenloser Akt 1:** Drei Missionen mit einer abgeschlossenen ersten Geschichte. 01 „Letzte Verbindung“ führt Team und Stadtbefehle ein. 02 „Schichtwechsel“ testet einen anderen Zugang und gemeinsame Extraktion. 03 „Linienbruch“ verknüpft zwei Stadteingriffe mit einer Entscheidung, die den Start von Akt 2 verändert. Die Karten und Dialoge von 02/03 sind noch nicht implementiert.
+- **Kostenloser Akt 1:** Drei Missionen mit einer abgeschlossenen ersten Geschichte. 01 „Letzte Verbindung“ führt Team und Stadtbefehle ein. 02 „Schichtwechsel“ testet einen anderen Zugang und gemeinsame Extraktion. 03 „Linienbruch“ verknüpft zwei Stadteingriffe mit einer Entscheidung, die den Start von Akt 2 verändert. 02 ist als spielbarer Einsatz im selben Stadtviertel umgesetzt; 03 fehlt noch.
 - **Freischaltung:** Eine einmalige, nicht verbrauchbare Play-Freischaltung für alle restlichen Akte. Keine Werbung, keine verbrauchbaren Käufe, kein Abo und kein Kaufhinweis mitten im Einsatz. Kaufaufforderung nur am Ende von Akt 1 oder bewusst im Kampagnenmenü, mit sichtbarem Inhalt und Preis. Ein Preis steht noch nicht fest.
 - **Bezahlte Akte:** Versprechen erst zeigen, wenn Inhalt vorhanden ist. Kein Vorverkauf einer unvollständigen Kampagne. Nach Prüfung des Lizenzmodells müssen Wiederherstellung auf einem neuen Gerät, ausstehende/abgebrochene Käufe, Rückerstattung und die Nutzung nach einem Offline-Start getestet werden. Akt 1 soll auch dann zugänglich bleiben, wenn Play Billing nicht erreichbar ist.
 
@@ -31,3 +31,9 @@ Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer
 - Versionierter lokaler JSON-Checkpoint für Szene 01; speichert Team, laufende Befehle, Tavi, Patrouillen, Verkehrs- und Alarmzustand. Wiederaufnahme startet grundsätzlich pausiert.
 - Alle fünf Sekunden und bei App-Pause wird ein vollständiger Snapshot geschrieben. Die bestehende Datei wird erst nach dem Schreiben ersetzt; ein unvollständiges temporäres File wird ignoriert. Unbekannte oder ungültige Formate fallen auf das Briefing zurück.
 - Automatisiert geprüft: laufende Mission, Wiederaufnahme in einem neuen Godot-Prozess, alter Snapshot nach unterbrochenem Dateischreibvorgang, beschädigte Daten, Menü, Sieg und Niederlage. CPU-Tests ersetzen weder einen Android-Gerätetest noch eine Prüfung bei Stromverlust.
+
+
+## 0.1.4 · Schichtwechsel
+- Nach einem Erfolg in Szene 01 wird Szene 02 dauerhaft freigeschaltet (auch bei bestehenden Bestzeiten von 0.1.3). Mara und die gesamte überlebende Gruppe müssen den Abholpunkt erreichen.
+- Schichtstart öffnet die Depotpassage, lässt 24 weitere Passanten aus dem Depot strömen und verändert den Weg der Depotwache. Ohne Schichtstart bleibt die direkte Route spielbar. Die letzte Abschlussentscheidung wird für spätere Szenen lokal gespeichert.
+- Beide Einsätze und beide Schichtvarianten sind per Simulation geprüft, einschließlich des Wiederanlaufs in einem separaten Godot-Prozess. Reale Gerätevalidierung bleibt offen.
