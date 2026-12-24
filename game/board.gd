@@ -15,6 +15,8 @@ const HUD_Y := 606.0
 const START := Rect2(442,497,396,76)
 const PREVIOUS := Rect2(205,497,218,76)
 const NEXT := Rect2(857,497,218,76)
+const NOTICES := Rect2(19,615,200,88)
+const CLOSE_NOTICE := Rect2(905,555,200,58)
 const SAVE := "user://umleitung_test_v1.json"
 var world = G.new()
 var font := ThemeDB.fallback_font
@@ -23,9 +25,13 @@ var wall_clock := 0.0
 var muted := false
 var best := INF
 var best_shift := INF
+var best_final := INF
+var last_final_choice := ""
 var unlocked := false
 var last_shift_choice := ""
 var backdrop: Node2D
+var notice_panel: Panel
+var notice_text: RichTextLabel
 var sounds: Dictionary = {}
 var last_shot := -1.0
 var _last_event_at := 0.0
@@ -38,6 +44,7 @@ func _ready() -> void:
 	backdrop = BACKDROP.new()
 	backdrop.z_index = -2
 	add_child(backdrop)
+	build_notices()
 	for s in ["order","shot","market","tram","joined","alarm","win"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/"+s+".wav")
@@ -58,17 +65,62 @@ func _ready() -> void:
 			unlocked = record.get("unlocked",false)==true or best<INF or best_shift<INF
 			if record.get("shift_choice","") in ["released","closed"]:
 				last_shift_choice=record.shift_choice
+			b=record.get("final_time",0)
+			if (b is float or b is int) and b>0 and b<166:
+				best_final=float(b)
+			if record.get("final_choice","") in ["public","council"]:
+				last_final_choice=record.final_choice
 
 	var previous = CHECKPOINT.read(checkpoint_path)
 	if previous:
 		world = previous
-		unlocked = unlocked or world.is_shift()
+		unlocked = unlocked or world.is_shift() or world.is_final()
 		refresh_backdrop()
 		restored = true
 		msg("Einsatz wiederhergestellt. Tippe auf Weiter.")
 	elif FileAccess.file_exists(checkpoint_path):
 		CHECKPOINT.clear(checkpoint_path)
 		msg("Der letzte Einsatz konnte nicht wiederhergestellt werden.")
+
+func build_notices() -> void:
+	notice_panel=Panel.new()
+	notice_panel.position=Vector2(150,90)
+	notice_panel.size=Vector2(980,540)
+	notice_panel.z_index=20
+	var style := StyleBoxFlat.new()
+	style.bg_color=Color("#19243a")
+	style.border_color=MINT
+	style.set_border_width_all(2)
+	notice_panel.add_theme_stylebox_override("panel",style)
+	add_child(notice_panel)
+	notice_text=RichTextLabel.new()
+	notice_text.position=Vector2(26,22)
+	notice_text.size=Vector2(928,428)
+	notice_text.add_theme_font_size_override("normal_font_size",22)
+	notice_text.scroll_active=true
+	notice_text.bbcode_enabled=false
+	var body := "ENGINE- UND DRITTANBIETERHINWEISE\n\n"
+	body += "Godot "+str(Engine.get_version_info().get("string",""))+"\n\n"+Engine.get_license_text()+"\n\n"
+	for component in Engine.get_copyright_info():
+		body += str(component.get("name",""))+"\n"
+		for part in component.get("parts",[]):
+			for holder in part.get("copyright",[]):
+				body += str(holder)+"\n"
+			body += str(part.get("license",""))+"\n"
+		body += "\n"
+	var texts := Engine.get_license_info()
+	for key in texts:
+		body += str(key)+"\n"+str(texts[key])+"\n\n"
+	notice_text.text=body
+	notice_panel.add_child(notice_text)
+	var close := Button.new()
+	close.position=Vector2(755,465)
+	close.size=Vector2(200,58)
+	close.text="Schließen"
+	close.add_theme_font_size_override("font_size",25)
+	close.pressed.connect(func():notice_panel.hide())
+	notice_panel.add_child(close)
+	notice_panel.hide()
 
 func save_checkpoint() -> void:
 	checkpoint_elapsed = 0.0
@@ -87,7 +139,7 @@ func save() -> void:
 	if not f:
 		return
 	f.store_string(JSON.stringify({"time":best if best<INF else 0,"shift_time":best_shift if best_shift<INF else 0,
-		"unlocked":unlocked,"shift_choice":last_shift_choice,"quiet":muted}))
+		"unlocked":unlocked,"shift_choice":last_shift_choice,"final_time":best_final if best_final<INF else 0,"final_choice":last_final_choice,"quiet":muted}))
 	f.flush()
 	var err := f.get_error()
 	f.close()
@@ -96,23 +148,33 @@ func save() -> void:
 
 func refresh_backdrop() -> void:
 	if backdrop:
-		backdrop.shift=world.is_shift()
+		backdrop.shift=world.is_shift() or world.is_final()
+		backdrop.finale=world.is_final()
 		backdrop.queue_redraw()
 
 func select_mission(id: String) -> void:
 	discard_checkpoint()
-	world=G.new(id)
+	world=G.new(id,last_shift_choice)
 	refresh_backdrop()
 	note=""
 
 func start_mission() -> void:
 	discard_checkpoint()
-	world.reset()
+	if world.is_final():
+		world=G.new("line_break",last_shift_choice)
+	else:
+		world.reset()
 	world.state="active"
 	save_checkpoint()
-	msg("Mara wartet am Depot. Alle Überlebenden müssen zur Abholung." if world.is_shift() else "Tavi wartet an der Klinik. Du steuerst zunächst das ganze Team.")
+	if world.is_final():
+		msg("Die Arbeiter halten den Serviceweg offen." if world.prior_shift=="released" else "Depot geschlossen. Nutzt den freien Tramweg.")
+	else:
+		msg("Mara wartet am Depot. Alle Überlebenden müssen zur Abholung." if world.is_shift() else "Tavi wartet an der Klinik. Du steuerst zunächst das ganze Team.")
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and notice_panel and notice_panel.visible:
+		notice_panel.hide()
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and world and world.state=="active":
 		world.paused = not world.paused
 		restored = false
@@ -132,7 +194,10 @@ func _physics_process(dt: float) -> void:
 	world.update(dt)
 	for e in world.events:
 		if e == "win":
-			if world.is_shift():
+			if world.is_final():
+				best_final=minf(best_final,world.t)
+				last_final_choice=world.final_choice
+			elif world.is_shift():
 				best_shift=minf(best_shift,world.t)
 				last_shift_choice="released" if world.market_open else "closed"
 			else:
@@ -142,7 +207,13 @@ func _physics_process(dt: float) -> void:
 			discard_checkpoint()
 		elif e=="lose":
 			discard_checkpoint()
-		if e=="joined":
+		if e=="archive":
+			msg("Archiv gesichert. Wählt: öffentlich senden oder dem Rat anvertrauen.")
+		elif e=="decision":
+			msg("Daten öffentlich. Alle zur Abholung!" if world.final_choice=="public" else "Daten beim Rat. Alle zur Abholung!")
+		elif e=="redirect":
+			msg("Werksruf aktiv. Die Depotwache und der Strom wechseln den Weg.")
+		elif e=="joined":
 			msg("Mara ist bei euch. Alle zur Abholung!" if world.is_shift() else "Tavi ist bei euch. Bringt sie zur markierten Abholung.")
 		elif e=="alarm":
 			msg("Kontakt mit Vektor. Befehl ändern oder Sichtlinie unterbrechen.")
@@ -169,11 +240,18 @@ func button_rect(i: int) -> Rect2:
 	return Rect2(19+i*150,615,142,88)
 
 func click(p: Vector2) -> void:
+	if notice_panel and notice_panel.visible:
+		return
+	if world.state!="active" and NOTICES.has_point(p):
+		notice_panel.show()
+		return
 	var y := p.y
 	if world.state in ["brief","win","lose"]:
-		if PREVIOUS.has_point(p) and world.is_shift():
-			select_mission("last_connection")
-		elif NEXT.has_point(p) and unlocked and not world.is_shift():
+		if PREVIOUS.has_point(p) and (world.is_shift() or world.is_final()):
+			select_mission("shift_change" if world.is_final() else "last_connection")
+		elif NEXT.has_point(p) and world.is_shift() and best_shift<INF and last_shift_choice!="":
+			select_mission("line_break")
+		elif NEXT.has_point(p) and unlocked and not world.is_shift() and not world.is_final():
 			select_mission("shift_change")
 		elif START.has_point(p):
 			start_mission()
@@ -197,7 +275,10 @@ func click(p: Vector2) -> void:
 			save()
 		elif Rect2(1140,615,124,88).has_point(p):
 			discard_checkpoint()
-			world.reset()
+			if world.is_final():
+				world=G.new("line_break",last_shift_choice)
+			else:
+				world.reset()
 			note=""
 		return
 	if y < 66:
@@ -206,12 +287,19 @@ func click(p: Vector2) -> void:
 	for i in range(G.BOARDS.size()):
 		if city_hit(i,q):
 			if not world.press_city(i):
-				msg("Tram noch unterwegs." if i==0 else ("Schicht bereits freigegeben." if world.is_shift() else "Die Marktpassage ist bereits offen."))
+				msg("Tram noch unterwegs." if i==0 else ("Werksruf bereits aktiv." if world.is_final() else ("Schicht bereits freigegeben." if world.is_shift() else "Die Marktpassage ist bereits offen.")))
 			return
 	# The mission marker must remain actionable even if a patrol is nearby.
+	if world.is_final() and world.joined and world.final_choice=="":
+		if marker_hit(q,G.FINAL_PUBLIC,"ÖFFENTLICH"):
+			world.choose_terminal("public")
+			return
+		elif marker_hit(q,G.FINAL_COUNCIL,"AN DEN RAT"):
+			world.choose_terminal("council")
+			return
 	var objective: Vector2 = world.extraction() if world.joined else world.contact()
-	var objective_name: String = "ABHOLUNG" if world.joined else world.contact_name()
-	if q.distance_to(objective)<31 or label_rect(marker_label_pos(objective),objective_name).has_point(q):
+	var objective_name: String = "ABHOLUNG" if world.joined else ("ARCHIV" if world.is_final() else world.contact_name())
+	if (not world.is_final() or not world.joined or world.final_choice!="") and marker_hit(q,objective,objective_name):
 		world.dispatch(objective)
 		return
 	var guard := -1
@@ -229,6 +317,15 @@ func click(p: Vector2) -> void:
 		world.dispatch(q)
 
 func _input(e: InputEvent) -> void:
+	if notice_panel and notice_panel.visible:
+		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+			notice_panel.hide()
+		elif e is InputEventScreenTouch and e.pressed and CLOSE_NOTICE.has_point(e.position):
+			notice_panel.hide()
+		elif e is InputEventScreenDrag:
+			var scrollbar := notice_text.get_v_scroll_bar()
+			scrollbar.value=clampf(scrollbar.value-e.relative.y,0,scrollbar.max_value)
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed and e.index==0:
 			click(e.position)
@@ -282,9 +379,14 @@ func figure(p: Vector2,coat: Color,unit: bool=false,stride: float=0,kind: int=0)
 		if kind==3:
 			draw_rect(Rect2(p+Vector2(7,-20),Vector2(7,14)),coat.darkened(0.19))
 
+func marker_hit(q: Vector2,p: Vector2,title: String) -> bool:
+	return q.distance_to(p)<31 or label_rect(marker_label_pos(p),title).has_point(q)
+
 func city_label(i: int) -> String:
 	if i==0:
 		return "TRAM RUFEN" if world.t-world.tram_call>=10 else "TRAM AKTIV"
+	if world.is_final():
+		return "WERKSRUF AKTIV" if world.redirected else "WERKSRUF"
 	if world.is_shift():
 		return "SCHICHT FREI" if world.market_open else "SCHICHT START"
 	return "MARKT OFFEN" if world.market_open else "MARKT ÖFFNEN"
@@ -367,18 +469,32 @@ func scenery() -> void:
 			draw_arc(a.p+Vector2(0,-12),14,0,TAU,20,ROSE,2,true)
 		draw_rect(Rect2(a.p+Vector2(-13,-37),Vector2(26,4)),BG)
 		draw_rect(Rect2(a.p+Vector2(-13,-37),Vector2(a.hp/a.max*26,4)),MINT)
-	figure(world.escorted,GOLD,true,world.t*58 if world.joined else 0)
-	if world.joined:
-		label(world.escorted+Vector2(0,25),world.contact_name(),GOLD)
+	if world.is_final():
+		label(G.GATE.get_center()+Vector2(0,-12),"SERVICE OFFEN" if world.market_open else "SERVICE ZU",MINT if world.market_open else ROSE)
+		if not world.joined:
+			node_marker(world.contact(),"ARCHIV",GOLD)
+			draw_rect(Rect2(world.contact()+Vector2(-30,-31),Vector2(60,5)),BG)
+			draw_rect(Rect2(world.contact()+Vector2(-30,-31),Vector2(60*world.relay_charge/3,5)),GOLD)
+		elif world.final_choice=="":
+			node_marker(G.FINAL_PUBLIC,"ÖFFENTLICH",GOLD)
+			node_marker(G.FINAL_COUNCIL,"AN DEN RAT",MINT)
+			if world.pending_choice!="":
+				var chosen := G.FINAL_PUBLIC if world.pending_choice=="public" else G.FINAL_COUNCIL
+				draw_arc(chosen,34,0,TAU,32,INK,2,true)
+		else:
+			node_marker(world.extraction(),"ABHOLUNG",GOLD)
 	else:
-		node_marker(world.contact(),world.contact_name(),GOLD)
+		figure(world.escorted,GOLD,true,world.t*58 if world.joined else 0)
+		if world.joined:
+			label(world.escorted+Vector2(0,25),world.contact_name(),GOLD)
+			node_marker(world.extraction(),"ABHOLUNG",GOLD)
+		else:
+			node_marker(world.contact(),world.contact_name(),GOLD)
 	for f in world.fx:
 		draw_line(f.a+Vector2(0,-14),f.b+Vector2(0,-13),f.color,2.4,true)
-	if world.joined:
-		node_marker(world.extraction(),"ABHOLUNG",GOLD)
 	var dt: float = world.t-world.tram_call
 	node_marker(G.BOARDS[0],city_label(0),MINT,dt>=10)
-	node_marker(G.BOARDS[1],city_label(1),MINT,not world.market_open)
+	node_marker(G.BOARDS[1],city_label(1),MINT,not world.redirected if world.is_final() else not world.market_open)
 	draw_set_transform(Vector2.ZERO)
 
 func button(r: Rect2,name: String,sub: String="",on: bool=false,col: Color=MINT) -> void:
@@ -393,13 +509,21 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,1280,66),BG)
 	draw_line(Vector2(0,65),Vector2(1280,65),Color("#465870"),1)
 	txt(Vector2(19,40),"UMLEITUNG",29,INK)
-	txt(Vector2(260,40),"SCHICHTWECHSEL" if world.is_shift() else "LETZTE VERBINDUNG",23,MUTED)
-	var head := "DEPOT 06" if world.is_shift() else "KLINIK 06"
+	txt(Vector2(260,40),"LINIENBRUCH" if world.is_final() else ("SCHICHTWECHSEL" if world.is_shift() else "LETZTE VERBINDUNG"),23,MUTED)
+	var head := "ARCHIV 06" if world.is_final() else ("DEPOT 06" if world.is_shift() else "KLINIK 06")
 	if world.state=="active":
 		head = "ABHOLUNG" if world.joined else ("MARA ERREICHEN" if world.is_shift() else "TAVI ERREICHEN")
 		if world.is_shift() and world.joined:
 			var counts: Vector2i = world.extraction_count()
 			head="ABHOLUNG %d/%d" % [counts.x,counts.y]
+		if world.is_final():
+			if not world.joined:
+				head="ARCHIV %d%%" % int(world.relay_charge/3*100)
+			elif world.final_choice=="":
+				head="EMPFÄNGER WÄHLEN"
+			else:
+				var count: Vector2i = world.extraction_count()
+				head="ABHOLUNG %d/%d" % [count.x,count.y]
 		txt(Vector2(1053,39),"ALARM" if world.t<world.risk_until else "UNAUFFÄLLIG",23,ROSE if world.t<world.risk_until else MINT)
 	txt(Vector2(718,39),head,25,GOLD)
 	draw_rect(Rect2(0,HUD_Y,1280,114),BG)
@@ -418,10 +542,15 @@ func _draw() -> void:
 		draw_rect(Rect2(0,0,1280,720),Color("#0a0f1abd"))
 		draw_rect(Rect2(182,143,916,463),Color("#19243af8"))
 		draw_rect(Rect2(182,143,916,463),Color("#839cb2"),false,2)
-		center(Vector2(640,198),"AKT 1 · ENTWICKLUNGSBUILD / SZENE 02" if world.is_shift() else "AKT 1 · ENTWICKLUNGSBUILD / SZENE 01",22,MINT)
+		center(Vector2(640,198),"AKT 1 · ENTWICKLUNGSBUILD / SZENE %02d" % (3 if world.is_final() else (2 if world.is_shift() else 1)),22,MINT)
 		if world.state=="brief":
-			center(Vector2(640,275),"SCHICHTWECHSEL" if world.is_shift() else "LETZTE VERBINDUNG",48,INK)
-			if world.is_shift():
+			center(Vector2(640,275),"LINIENBRUCH" if world.is_final() else ("SCHICHTWECHSEL" if world.is_shift() else "LETZTE VERBINDUNG"),48,INK)
+			if world.is_final():
+				center(Vector2(640,345),"Tavi und Maras Hinweise führen zum Archiv der Vektor-Verträge.",23,INK)
+				center(Vector2(640,386),"Am Archiv 3 Sekunden warten. Dann öffentlich senden oder dem Rat geben.",21,MUTED)
+				center(Vector2(640,430),"Serviceweg offen, Arbeiter helfen." if world.prior_shift=="released" else "Serviceweg geschlossen, Tramweg frei.",23,GOLD)
+				center(Vector2(640,465),"Alle Überlebenden müssen zurück zur Abholung.",20,MUTED)
+			elif world.is_shift():
 				center(Vector2(640,345),"Tavis Hinweis führt zur Depot-Technikerin Mara.",25,INK)
 				center(Vector2(640,386),"Schicht freigeben: das Tor öffnet, Arbeiter und Wache ziehen um.",22,MUTED)
 				center(Vector2(640,430),"Bring Mara UND alle überlebenden Agenten zur Abholung.",22,GOLD)
@@ -435,23 +564,32 @@ func _draw() -> void:
 				center(Vector2(640,470),note,19,GOLD)
 			button(START,"Einsatz starten","")
 		elif world.state=="win":
-			center(Vector2(640,272),"MARA IST SICHER" if world.is_shift() else "TAVI IST SICHER",49,MINT)
+			center(Vector2(640,272),"AKT 1 ABGESCHLOSSEN" if world.is_final() else ("MARA IST SICHER" if world.is_shift() else "TAVI IST SICHER"),44,MINT)
 			center(Vector2(640,350),"Zeit %d s   ·   Alarme %d   ·   Eingriffe %d" % [ceili(world.t),world.incidents,world.switches],25,INK)
-			var record: float = best_shift if world.is_shift() else best
+			var record: float = best_final if world.is_final() else (best_shift if world.is_shift() else best)
 			center(Vector2(640,394),"Bestzeit %d s" % ceili(record if record<INF else world.t),20,MUTED)
 			var consequence := "Tavi kennt jemanden im Depot. Schichtwechsel freigeschaltet."
-			if world.is_shift():
+			if world.is_final():
+				consequence="Die Verträge sind öffentlich. Die Stadt kennt die Wahrheit." if world.final_choice=="public" else "Der Rat besitzt die Verträge. Er kann die Stadt vertreten."
+			elif world.is_shift():
 				consequence = "Die Arbeiter sind frei. Mara hat die Schichtliste." if world.market_open else "Das Depot bleibt geschlossen. Mara hat die Schichtliste."
 			center(Vector2(640,440),consequence,22,GOLD)
 			button(START,"Noch einmal","")
 		else:
 			center(Vector2(640,278),"EINSATZ BEENDET",47,ROSE)
-			center(Vector2(640,349),"Versuche es mit der Schichtfreigabe oder einem anderen Weg." if world.is_shift() else "Versuche es über die Marktpassage oder mit der Tram.",23,INK)
+			center(Vector2(640,349),"Nutze Tram, Werksruf oder einen anderen Weg." if world.is_final() else ("Versuche es mit der Schichtfreigabe oder einem anderen Weg." if world.is_shift() else "Versuche es über die Marktpassage oder mit der Tram."),23,INK)
 			center(Vector2(640,392),"Die Sicherheitskräfte sehen nicht durch Gebäude oder den Zug.",20,MUTED)
 			button(START,"Neu starten","")
-		if world.is_shift():
+		if world.is_final():
+			button(PREVIOUS,"02 · Zurück")
+		elif world.is_shift():
 			button(PREVIOUS,"01 · Zurück")
+			if best_shift<INF and last_shift_choice!="":
+				button(NEXT,"03 · Weiter","Linienbruch",true)
+			else:
+				button(NEXT,"03 · Gesperrt","Erst Einsatz 02")
 		elif unlocked:
 			button(NEXT,"02 · Weiter","Schichtwechsel",true)
 		else:
 			button(NEXT,"02 · Gesperrt","Erst Einsatz 01")
+		button(NOTICES,"Lizenzen")

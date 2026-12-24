@@ -2,6 +2,7 @@ extends Node2D
 
 const G := preload("res://street.gd")
 var shift := false
+var finale := false
 const PAL := [Color("#8fc8ef"),Color("#e79d89"),Color("#83e4d3"),Color("#b09bd3"),Color("#f5ba88")]
 
 func slab(r: Rect2, h: float, col: Color) -> void:
@@ -36,7 +37,7 @@ func slab(r: Rect2, h: float, col: Color) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2(0,66))
-	draw_rect(Rect2(Vector2.ZERO,G.AREA),Color("#292a39") if shift else Color("#192238"))
+	draw_rect(Rect2(Vector2.ZERO,G.AREA),Color("#252638") if finale else (Color("#292a39") if shift else Color("#192238")))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6117
 	if shift:

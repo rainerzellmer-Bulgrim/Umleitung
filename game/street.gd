@@ -26,7 +26,26 @@ const SHIFT_RELEASED_CYCLES := [
 	[Vector2(320,410),Vector2(445,389),Vector2(515,391),Vector2(320,389)],
 	SHIFT_CYCLES[2]
 ]
-const MISSIONS := ["last_connection","shift_change"]
+const FINAL_RELAY := Vector2(296,181)
+const FINAL_PUBLIC := Vector2(675,178)
+const FINAL_COUNCIL := Vector2(1002,414)
+const FINAL_EXTRACT := Vector2(1180,455)
+const FINAL_CLOSED_CYCLES := [
+	[Vector2(1030,174),Vector2(1120,174),Vector2(998,323),Vector2(979,365),Vector2(858,389),Vector2(862,173)],
+	[Vector2(305,104),Vector2(290,162),Vector2(300,190),Vector2(300,104)],
+	[Vector2(987,470),Vector2(1185,470),Vector2(1200,397),Vector2(995,389)]
+]
+const FINAL_OPEN_CYCLES := [
+	FINAL_CLOSED_CYCLES[0],
+	[Vector2(305,190),Vector2(305,220),Vector2(305,345),Vector2(300,190)],
+	FINAL_CLOSED_CYCLES[2]
+]
+const FINAL_REDIRECT_CYCLES := [
+	FINAL_CLOSED_CYCLES[0],
+	[Vector2(320,410),Vector2(445,389),Vector2(515,391),Vector2(320,389)],
+	FINAL_CLOSED_CYCLES[2]
+]
+const MISSIONS := ["last_connection","shift_change","line_break"]
 const CREW := ["Nika","Ivo","Tessa","Rook"]
 const CYCLES := [
 	[Vector2(862,173),Vector2(1030,174),Vector2(998,323),Vector2(979,365),Vector2(697,365),Vector2(704,168)],
@@ -35,6 +54,11 @@ const CYCLES := [
 ]
 
 var mission := "last_connection"
+var prior_shift := "closed"
+var relay_charge := 0.0
+var pending_choice := ""
+var final_choice := ""
+var redirected := false
 var nav := AStarGrid2D.new()
 var agents: Array[Dictionary] = []
 var officers: Array[Dictionary] = []
@@ -66,29 +90,41 @@ var dest_at := -99.0
 var scatter := 0.0
 var _rng := RandomNumberGenerator.new()
 
-func _init(id: String="last_connection") -> void:
+func _init(id: String="last_connection", previous: String="closed") -> void:
 	mission = id if id in MISSIONS else MISSIONS[0]
+	prior_shift = previous if previous in ["released","closed"] else "closed"
 	reset()
 
 func is_shift() -> bool:
 	return mission=="shift_change"
 
+func is_final() -> bool:
+	return mission=="line_break"
+
 func contact() -> Vector2:
+	if is_final():
+		return FINAL_RELAY
 	return SHIFT_CONTACT if is_shift() else CONTACT
 
 func extraction() -> Vector2:
+	if is_final():
+		return FINAL_EXTRACT
 	return SHIFT_EXTRACT if is_shift() else EXTRACT
 
 func contact_name() -> String:
 	return "Mara" if is_shift() else "Tavi"
 
 func patrols() -> Array:
+	if is_final():
+		if redirected:
+			return FINAL_REDIRECT_CYCLES
+		return FINAL_OPEN_CYCLES if prior_shift=="released" else FINAL_CLOSED_CYCLES
 	if is_shift():
 		return SHIFT_RELEASED_CYCLES if market_open else SHIFT_CYCLES
 	return CYCLES
 
 func resident_count() -> int:
-	return 62 if is_shift() else 38
+	return 62 if is_shift() or (is_final() and prior_shift=="released") else 38
 
 func visible_residents() -> int:
 	return 38 if is_shift() and not market_open else resident_count()
@@ -124,7 +160,11 @@ func reset() -> void:
 	risk_until = 0.0
 	incidents = 0
 	tram_call = -99.0
-	market_open = false
+	market_open = is_final() and prior_shift=="released"
+	relay_charge=0
+	pending_choice=""
+	final_choice=""
+	redirected=false
 	switches = 0
 	dest = Vector2(-1,-1)
 	dest_at = -99.0
@@ -197,6 +237,8 @@ func dispatch(p: Vector2) -> void:
 	if state != "active":
 		return
 	target = -1
+	if is_final():
+		pending_choice=""
 	dest = p
 	dest_at = t
 	var offsets := [Vector2(-15,-12), Vector2(15,-12),Vector2(-15,12),Vector2(15,12)]
@@ -207,6 +249,13 @@ func dispatch(p: Vector2) -> void:
 			a.goal = p + offset
 			a.path = route(a.p,a.goal)
 	events.append("order")
+
+func choose_terminal(choice: String) -> bool:
+	if not is_final() or state!="active" or not joined or final_choice!="" or not choice in ["public","council"]:
+		return false
+	dispatch(FINAL_PUBLIC if choice=="public" else FINAL_COUNCIL)
+	pending_choice=choice
+	return true
 
 func regroup() -> void:
 	var sum := Vector2.ZERO
@@ -242,6 +291,13 @@ func press_city(i: int) -> bool:
 			return false
 		tram_call = t
 		events.append("tram")
+	elif is_final():
+		if redirected:
+			return false
+		redirected=true
+		officers[1].path=PackedVector2Array()
+		officers[1].k=0
+		events.append("redirect")
 	else:
 		if market_open:
 			return false
@@ -264,16 +320,18 @@ func press_city(i: int) -> bool:
 
 func point_person(i: int) -> Vector2:
 	var a: Dictionary = residents[i]
-	if is_shift() and i>=38:
+	if (is_shift() or is_final()) and i>=38:
 		# Two streams leave the depot and cross the southern concourse.
 		var u: float = a.u
 		var p := Vector2(296,326).lerp(Vector2(296,389),u/0.18) if u<0.18 else Vector2(296,389).lerp(Vector2(1245,389),(u-0.18)/0.82)
+		if is_final() and not redirected:
+			p=Vector2(296,326).lerp(Vector2(296,181),u/0.23) if u<0.23 else Vector2(296,181).lerp(Vector2(1245,181),(u-0.23)/0.77)
 		return p+Vector2(0,float(a.bias))
 	var path: Array = civilian_paths[a.l]
 	var start: Vector2 = path[0]
 	var end: Vector2 = path[1]
 	var p := start.lerp(end,a.u)
-	if market_open and a.l == 1 and p.x >= 252 and p.x <= 428:
+	if (market_open or redirected) and a.l == 1 and p.x >= 252 and p.x <= 428:
 		p.y -= sin(clampf((p.x-252)/176,0,1)*PI)*63
 	if a.l == 2:
 		p.x += float(a.bias)
@@ -303,7 +361,36 @@ func shoot(from: Dictionary,to: Dictionary,team: bool,damage: float) -> void:
 	fx.append({"a":from.p,"b":to.p,"color":Color("#8af5d9") if team else Color("#ff8f86"),"until":t+0.12})
 	events.append("shot")
 
+func near_agent(p: Vector2, radius: float) -> bool:
+	for a in agents:
+		if a.hp>0 and a.p.distance_to(p)<radius:
+			return true
+	return false
+
+func _final_objective(dt: float) -> void:
+	if not joined:
+		if near_agent(FINAL_RELAY,36):
+			relay_charge=minf(3.0,relay_charge+dt)
+		else:
+			relay_charge=0.0
+		if relay_charge>=3.0:
+			joined=true
+			events.append("archive")
+		return
+	if final_choice=="":
+		if pending_choice!="" and near_agent(FINAL_PUBLIC if pending_choice=="public" else FINAL_COUNCIL,36):
+			final_choice=pending_choice
+			pending_choice=""
+			events.append("decision")
+		return
+	if all_at_extraction():
+		state="win"
+		events.append("win")
+
 func _contact(dt: float) -> void:
+	if is_final():
+		_final_objective(dt)
+		return
 	if not joined:
 		for a in agents:
 			if a.hp > 0 and a.p.distance_to(contact()) < 33.0:

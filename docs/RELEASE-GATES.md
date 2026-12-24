@@ -3,7 +3,7 @@
 ## Produkt
 Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer Draufsicht und einer Stadt, deren Verkehrs- und Versorgungssysteme das Spielfeld verändern. Eine Portion Handlung soll neue Manöver motivieren, nicht Bildschirmzeit gegen Spielzeit tauschen. Querformat, Einzelspieler, offline spielbare Missionen.
 
-- **Kostenloser Akt 1:** Drei Missionen mit einer abgeschlossenen ersten Geschichte. 01 „Letzte Verbindung“ führt Team und Stadtbefehle ein. 02 „Schichtwechsel“ testet einen anderen Zugang und gemeinsame Extraktion. 03 „Linienbruch“ verknüpft zwei Stadteingriffe mit einer Entscheidung, die den Start von Akt 2 verändert. 02 ist als spielbarer Einsatz im selben Stadtviertel umgesetzt; 03 fehlt noch.
+- **Kostenloser Akt 1:** Drei Missionen mit einer abgeschlossenen ersten Geschichte. 01 „Letzte Verbindung“ führt Team und Stadtbefehle ein. 02 „Schichtwechsel“ testet einen anderen Zugang und gemeinsame Extraktion. 03 „Linienbruch“ verknüpft zwei Stadteingriffe mit einer Entscheidung, die den Start von Akt 2 verändert. Alle drei sind als spielbare Einsätze im selben Stadtviertel umgesetzt; Feinschliff, reale Gerätetests und weitere Akte fehlen.
 - **Freischaltung:** Eine einmalige, nicht verbrauchbare Play-Freischaltung für alle restlichen Akte. Keine Werbung, keine verbrauchbaren Käufe, kein Abo und kein Kaufhinweis mitten im Einsatz. Kaufaufforderung nur am Ende von Akt 1 oder bewusst im Kampagnenmenü, mit sichtbarem Inhalt und Preis. Ein Preis steht noch nicht fest.
 - **Bezahlte Akte:** Versprechen erst zeigen, wenn Inhalt vorhanden ist. Kein Vorverkauf einer unvollständigen Kampagne. Nach Prüfung des Lizenzmodells müssen Wiederherstellung auf einem neuen Gerät, ausstehende/abgebrochene Käufe, Rückerstattung und die Nutzung nach einem Offline-Start getestet werden. Akt 1 soll auch dann zugänglich bleiben, wenn Play Billing nicht erreichbar ist.
 
@@ -37,3 +37,11 @@ Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer
 - Nach einem Erfolg in Szene 01 wird Szene 02 dauerhaft freigeschaltet (auch bei bestehenden Bestzeiten von 0.1.3). Mara und die gesamte überlebende Gruppe müssen den Abholpunkt erreichen.
 - Schichtstart öffnet die Depotpassage, lässt 24 weitere Passanten aus dem Depot strömen und verändert den Weg der Depotwache. Ohne Schichtstart bleibt die direkte Route spielbar. Die letzte Abschlussentscheidung wird für spätere Szenen lokal gespeichert.
 - Beide Einsätze und beide Schichtvarianten sind per Simulation geprüft, einschließlich des Wiederanlaufs in einem separaten Godot-Prozess. Reale Gerätevalidierung bleibt offen.
+
+
+## 0.1.5 · Linienbruch
+- Beginn: letzter erfolgreicher M02-Entscheid bestimmt Servicepassage, Arbeiterstrom und Depotwache. Beide Wege sind traversierbar. Der neue M03-Checkpoint friert die Ausgangslage ein.
+- Ziel: Archiv drei Sekunden halten, Empfänger durch Anlaufen eines der beiden Terminals auswählen, alle Überlebenden zur Abholung bringen. Der Werksruf ändert den Stadtfluss und die Depotpatrouille, ohne die geerbte Torstellung zu ändern. Die Tram bleibt verfügbar.
+- M03 wird erst nach M02-Sieg freigeschaltet. Der zuletzt erfolgreich gewählte Empfänger ist für die spätere Kampagne gespeichert. Verlust/Abbruch überschreiben weder M02- noch M03-Erfolg. Kein Kaufdialog.
+- Offline-Hinweise für die verwendete Godot-Engine und eingebundene Komponenten über Lizenzen in der Missionsauswahl. Vor Produktion vollständige Inventur der tatsächlich ausgelieferten Android- und Asset-Hinweise; keine Lizenzentscheidung für den Spielcode impliziert.
+- Automatisiert: beide Startvarianten, Sieg mit beiden Empfängern, kompatible alte Profile, Zustandswechsel und Neustart in separaten Prozessen. Hardwaretest bleibt offen.

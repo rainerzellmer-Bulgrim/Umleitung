@@ -27,7 +27,8 @@ static func capture(w) -> Dictionary:
 		"selected":w.selected,"target":w.target,"risk_until":w.risk_until,"incidents":w.incidents,
 		"tram_call":w.tram_call,"market_open":w.market_open,"switches":w.switches,
 		"dest":vec(w.dest),"dest_at":w.dest_at,"scatter":w.scatter,"agents":agents,"officers":officers,
-		"residents":w.residents.map(func(a):return a.u)}
+		"residents":w.residents.map(func(a):return a.u),
+		"prior_shift":w.prior_shift,"relay_charge":w.relay_charge,"pending_choice":w.pending_choice,"final_choice":w.final_choice,"redirected":w.redirected}
 
 static func number(v: Variant, lo: float, hi: float) -> bool:
 	return (v is float or v is int) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
@@ -63,7 +64,20 @@ static func valid(d: Variant) -> bool:
 		return false
 	var t: float = d.t
 	var shift: bool = d.mission=="shift_change"
-	var tracks: Array = G.SHIFT_CYCLES if shift else G.CYCLES
+	var finale: bool = d.mission=="line_break"
+	var tracks: Array = G.FINAL_CLOSED_CYCLES if finale else (G.SHIFT_CYCLES if shift else G.CYCLES)
+	if finale:
+		if not d.get("prior_shift") in ["released","closed"] or not number(d.get("relay_charge"),0,3) or not d.get("redirected") is bool:
+			return false
+		for k in ["pending_choice","final_choice"]:
+			if not d.get(k) in ["","public","council"]:
+				return false
+		if d.get("market_open")!=(d.prior_shift=="released") or d.get("joined")!=(d.relay_charge>=3):
+			return false
+		if (d.pending_choice!="" or d.final_choice!="") and not d.joined:
+			return false
+		if d.pending_choice!="" and d.final_choice!="":
+			return false
 	for k in ["joined","market_open"]:
 		if not d.get(k) is bool:
 			return false
@@ -91,7 +105,7 @@ static func valid(d: Variant) -> bool:
 		var o: Variant = d.officers[i]
 		if not actor_ok(o,78,t) or not integer(o.get("k"),0,tracks[i].size()-1):
 			return false
-	if not d.get("residents") is Array or d.residents.size()!=(62 if shift else 38):
+	if not d.get("residents") is Array or d.residents.size()!=(62 if shift or (finale and d.prior_shift=="released") else 38):
 		return false
 	for u in d.residents:
 		if not number(u,0,1):
@@ -104,7 +118,12 @@ static func actor_ok(a: Variant, max_hp: float, t: float) -> bool:
 static func restore(d: Variant):
 	if not valid(d):
 		return null
-	var w = G.new(d.mission)
+	var w = G.new(d.mission,d.get("prior_shift","closed"))
+	if w.is_final():
+		w.relay_charge=float(d.relay_charge)
+		w.pending_choice=d.pending_choice
+		w.final_choice=d.final_choice
+		w.redirected=d.redirected
 	w.state="active"
 	w.paused=true
 	for k in ["t","contact_refresh","risk_until","tram_call","dest_at","scatter"]:
