@@ -28,7 +28,7 @@ static func capture(w) -> Dictionary:
 		"tram_call":w.tram_call,"market_open":w.market_open,"switches":w.switches,
 		"dest":vec(w.dest),"dest_at":w.dest_at,"scatter":w.scatter,"agents":agents,"officers":officers,
 		"residents":w.residents.map(func(a):return a.u),
-		"prior_shift":w.prior_shift,"relay_charge":w.relay_charge,"pending_choice":w.pending_choice,"final_choice":w.final_choice,"redirected":w.redirected}
+		"loadout":w.loadout.duplicate(),"medic_used":w.medic_used,"prior_shift":w.prior_shift,"relay_charge":w.relay_charge,"pending_choice":w.pending_choice,"final_choice":w.final_choice,"redirected":w.redirected}
 
 static func number(v: Variant, lo: float, hi: float) -> bool:
 	return (v is float or v is int) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
@@ -63,6 +63,12 @@ static func valid(d: Variant) -> bool:
 	if not number(d.get("t"),0,165):
 		return false
 	var t: float = d.t
+	var modules: Variant=d.get("loadout",[])
+	if not modules is Array or modules!=G.normalize_modules(modules,2):
+		return false
+	var spent: Variant=d.get("medic_used",false)
+	if not spent is bool or (spent and "medic" not in modules):
+		return false
 	var shift: bool = d.mission=="shift_change"
 	var finale: bool = d.mission=="line_break"
 	var tracks: Array = G.FINAL_CLOSED_CYCLES if finale else (G.SHIFT_CYCLES if shift else G.CYCLES)
@@ -96,7 +102,7 @@ static func valid(d: Variant) -> bool:
 	var alive := false
 	for i in range(4):
 		var a: Variant = d.agents[i]
-		if not actor_ok(a,105 if i<3 else 138,t) or not pos(a.get("goal")) or not number(a.get("pace"),0,100000):
+		if not actor_ok(a,G.max_health(i,modules),t) or not pos(a.get("goal")) or not number(a.get("pace"),0,100000):
 			return false
 		alive = alive or a.hp>0
 	if not alive:
@@ -118,7 +124,8 @@ static func actor_ok(a: Variant, max_hp: float, t: float) -> bool:
 static func restore(d: Variant):
 	if not valid(d):
 		return null
-	var w = G.new(d.mission,d.get("prior_shift","closed"))
+	var w = G.new(d.mission,d.get("prior_shift","closed"),d.get("loadout",[]))
+	w.medic_used=d.get("medic_used",false)
 	if w.is_final():
 		w.relay_charge=float(d.relay_charge)
 		w.pending_choice=d.pending_choice

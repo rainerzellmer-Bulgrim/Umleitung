@@ -47,6 +47,15 @@ const FINAL_REDIRECT_CYCLES := [
 ]
 const MISSIONS := ["last_connection","shift_change","line_break"]
 const CREW := ["Nika","Ivo","Tessa","Rook"]
+const ROLES := ["Scout","Netz","Sanität","Schutz"]
+const MODULE_IDS := ["sprint","network","medic","shield"]
+const MODULE_NAMES := ["Sprintlink","Stadtlink","Rettungsmodul","Schutzschicht"]
+const MODULE_DESCRIPTIONS := [
+	"Nika bewegt sich 20 % schneller.",
+	"Ivo verkürzt den Tram-Abstand auf 7,5 s.",
+	"Tessa heilt einmal einen nahen Verletzten.",
+	"Rook startet mit 35 zusätzlichen LP."
+]
 const CYCLES := [
 	[Vector2(862,173),Vector2(1030,174),Vector2(998,323),Vector2(979,365),Vector2(697,365),Vector2(704,168)],
 	[Vector2(1002,415),Vector2(1176,389),Vector2(1202,475),Vector2(1001,469)],
@@ -55,6 +64,10 @@ const CYCLES := [
 
 var mission := "last_connection"
 var prior_shift := "closed"
+var loadout: Array[String] = []
+var medic_used := false
+var medic_target := -1
+var medic_at := -99.0
 var relay_charge := 0.0
 var pending_choice := ""
 var final_choice := ""
@@ -90,10 +103,52 @@ var dest_at := -99.0
 var scatter := 0.0
 var _rng := RandomNumberGenerator.new()
 
-func _init(id: String="last_connection", previous: String="closed") -> void:
+func _init(id: String="last_connection", previous: String="closed", modules: Array=[]) -> void:
 	mission = id if id in MISSIONS else MISSIONS[0]
 	prior_shift = previous if previous in ["released","closed"] else "closed"
+	loadout=normalize_modules(modules,2)
 	reset()
+
+static func normalize_modules(value: Variant, limit: int) -> Array[String]:
+	var result: Array[String]=[]
+	if not value is Array:
+		return result
+	for id in value:
+		if result.size()>=clampi(limit,0,2):
+			break
+		if id is String and id in MODULE_IDS and id not in result:
+			result.append(id)
+	return result
+
+static func max_health(i: int, modules: Array) -> float:
+	return 105.0 if i<3 else (173.0 if "shield" in modules else 138.0)
+
+func agent_speed(i: int) -> float:
+	return 152.4 if i==0 and "sprint" in loadout else 127.0
+
+func tram_interval() -> float:
+	return 7.5 if "network" in loadout and agents.size()>1 and agents[1].hp>0 else 10.0
+
+func try_medic() -> bool:
+	if medic_used or "medic" not in loadout or agents[2].hp<=0:
+		return false
+	var candidate := -1
+	var lowest := 0.56
+	for i in range(agents.size()):
+		var a: Dictionary = agents[i]
+		var fraction: float = a.hp/a.max
+		if a.hp>0 and fraction<=0.55 and fraction<lowest and agents[2].p.distance_to(a.p)<=65:
+			lowest=fraction
+			candidate=i
+	if candidate<0:
+		return false
+	var recipient: Dictionary=agents[candidate]
+	recipient.hp=minf(recipient.max,recipient.hp+35.0)
+	medic_used=true
+	medic_target=candidate
+	medic_at=t
+	events.append("medic")
+	return true
 
 func is_shift() -> bool:
 	return mission=="shift_change"
@@ -165,6 +220,9 @@ func reset() -> void:
 	pending_choice=""
 	final_choice=""
 	redirected=false
+	medic_used=false
+	medic_target=-1
+	medic_at=-99.0
 	switches = 0
 	dest = Vector2(-1,-1)
 	dest_at = -99.0
@@ -176,8 +234,8 @@ func reset() -> void:
 	officers.clear()
 	_rng.seed = 7134
 	for i in range(4):
-		agents.append({"p": (SHIFT_START if is_shift() else Vector2(143,421)) + Vector2((i % 2)*30,(i / 2)*22), "hp": 105.0 if i < 3 else 138.0,
-			"max":105.0 if i < 3 else 138.0,"path":PackedVector2Array(),"goal":Vector2(-1,-1),"shot":0.0,"hit":-2.0,"pace":0.0})
+		agents.append({"p": (SHIFT_START if is_shift() else Vector2(143,421)) + Vector2((i % 2)*30,(i / 2)*22), "hp": max_health(i,loadout),
+			"max":max_health(i,loadout),"path":PackedVector2Array(),"goal":Vector2(-1,-1),"shot":0.0,"hit":-2.0,"pace":0.0})
 	for i in range(patrols().size()):
 		officers.append({"p": patrols()[i][0],"hp":78.0,"max":78.0,"k":1,"path":PackedVector2Array(),"shot":2.0+i,"hit":-2.0})
 	for i in range(resident_count()):
@@ -287,7 +345,7 @@ func press_city(i: int) -> bool:
 	if state != "active":
 		return false
 	if i == 0:
-		if t-tram_call < 10:
+		if t-tram_call < tram_interval():
 			return false
 		tram_call = t
 		events.append("tram")
@@ -429,9 +487,9 @@ func update(dt: float) -> void:
 	t += dt
 	for a in residents:
 		a.u = fposmod(a.u+a.dir*a.pace*dt*(1.9 if t<risk_until else 1.0),1.0)
-	for a in agents:
-		if a.hp > 0:
-			walk(a,127,dt)
+	for i in range(agents.size()):
+		if agents[i].hp > 0:
+			walk(agents[i],agent_speed(i),dt)
 	for i in range(officers.size()):
 		var o: Dictionary = officers[i]
 		if o.hp <= 0:
@@ -477,6 +535,7 @@ func update(dt: float) -> void:
 			shoot(a,officers[pick],true,14 if a==agents[3] else 11)
 			a.shot = t+0.62
 	fx = fx.filter(func(f): return f.until > t)
+	try_medic()
 	_contact(dt)
 	var alive := 0
 	for a in agents:

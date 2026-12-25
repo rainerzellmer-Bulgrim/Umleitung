@@ -45,3 +45,10 @@ Eigenständige Android-Kampagne mit vier operativen Figuren, lesbarer taktischer
 - M03 wird erst nach M02-Sieg freigeschaltet. Der zuletzt erfolgreich gewählte Empfänger ist für die spätere Kampagne gespeichert. Verlust/Abbruch überschreiben weder M02- noch M03-Erfolg. Kein Kaufdialog.
 - Offline-Hinweise für die verwendete Godot-Engine und eingebundene Komponenten über Lizenzen in der Missionsauswahl. Vor Produktion vollständige Inventur der tatsächlich ausgelieferten Android- und Asset-Hinweise; keine Lizenzentscheidung für den Spielcode impliziert.
 - Automatisiert: beide Startvarianten, Sieg mit beiden Empfängern, kompatible alte Profile, Zustandswechsel und Neustart in separaten Prozessen. Hardwaretest bleibt offen.
+
+
+## 0.1.6 · Agentenmodule
+- Ein Modulplatz pro erstem Erfolg in Szene 01 und 02, maximal zwei in Akt 1. Keine grindbare Währung; Umbau zwischen Einsätzen ohne Kosten.
+- Vier klar lesbare Identitäten und automatische Wirkungen: Scout Nika (Tempo), Netz Ivo (Tram-Takt), Sanität Tessa (eine konditionale Heilung), Schutz Rook (mehr LP). Bestehende Befehle und Stadtmechanik bleiben erhalten.
+- Profil und aktiver Einsatz getrennt; Modulwahl, Zusatz-LP, verbrauchte Heilung und letzte Kampagnenentscheidungen kompatibel gespeichert. Kein Modulwechsel mitten im Einsatz.
+- Automatisiert: vollständige Einsätze mit verschiedenen Modulwahlen, echte messbare Effekte, kein Farming, Abbruch und Wiederanlauf in separatem Godot-Prozess. Android-Gerätetest und in-hand UI-Validierung bleiben offen.

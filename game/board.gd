@@ -16,6 +16,8 @@ const START := Rect2(442,497,396,76)
 const PREVIOUS := Rect2(205,497,218,76)
 const NEXT := Rect2(857,497,218,76)
 const NOTICES := Rect2(19,615,200,88)
+const ARMORY := Rect2(1045,615,219,88)
+const ARMORY_CLOSE := Rect2(475,601,330,75)
 const CLOSE_NOTICE := Rect2(905,555,200,58)
 const SAVE := "user://umleitung_test_v1.json"
 var world = G.new()
@@ -26,6 +28,9 @@ var muted := false
 var best := INF
 var best_shift := INF
 var best_final := INF
+var equipped: Array[String] = []
+var armory_open := false
+var armory_note := ""
 var last_final_choice := ""
 var unlocked := false
 var last_shift_choice := ""
@@ -70,6 +75,7 @@ func _ready() -> void:
 				best_final=float(b)
 			if record.get("final_choice","") in ["public","council"]:
 				last_final_choice=record.final_choice
+			equipped=G.normalize_modules(record.get("loadout",[]),module_slots())
 
 	var previous = CHECKPOINT.read(checkpoint_path)
 	if previous:
@@ -139,12 +145,44 @@ func save() -> void:
 	if not f:
 		return
 	f.store_string(JSON.stringify({"time":best if best<INF else 0,"shift_time":best_shift if best_shift<INF else 0,
-		"unlocked":unlocked,"shift_choice":last_shift_choice,"final_time":best_final if best_final<INF else 0,"final_choice":last_final_choice,"quiet":muted}))
+		"unlocked":unlocked,"shift_choice":last_shift_choice,"final_time":best_final if best_final<INF else 0,"final_choice":last_final_choice,"loadout":equipped,"quiet":muted}))
 	f.flush()
 	var err := f.get_error()
 	f.close()
 	if err==OK:
 		DirAccess.rename_absolute(temp,record_path)
+
+func module_slots() -> int:
+	# Best time is a one-time completion record, not farmable currency.
+	return int(best<INF)+int(best_shift<INF)
+
+func module_rect(i: int) -> Rect2:
+	return Rect2(155+(i%2)*495,202+(i/2)*177,475,157)
+
+func toggle_module(i: int) -> bool:
+	if world.state=="active" or i<0 or i>=G.MODULE_IDS.size():
+		return false
+	var id: String=G.MODULE_IDS[i]
+	if id in equipped:
+		equipped.erase(id)
+		armory_note=G.MODULE_NAMES[i]+" abgewählt."
+	elif equipped.size()<module_slots():
+		equipped.append(id)
+		armory_note=G.MODULE_NAMES[i]+" ausgerüstet."
+	else:
+		armory_note="Erst ein Modul abwählen." if module_slots()>0 else "Schließe Einsatz 01 ab, um den ersten Platz zu öffnen."
+		return false
+	save()
+	return true
+
+func armory_click(p: Vector2) -> void:
+	if ARMORY_CLOSE.has_point(p):
+		armory_open=false
+		return
+	for i in range(4):
+		if module_rect(i).has_point(p):
+			toggle_module(i)
+			return
 
 func refresh_backdrop() -> void:
 	if backdrop:
@@ -154,16 +192,13 @@ func refresh_backdrop() -> void:
 
 func select_mission(id: String) -> void:
 	discard_checkpoint()
-	world=G.new(id,last_shift_choice)
+	world=G.new(id,last_shift_choice,equipped)
 	refresh_backdrop()
 	note=""
 
 func start_mission() -> void:
 	discard_checkpoint()
-	if world.is_final():
-		world=G.new("line_break",last_shift_choice)
-	else:
-		world.reset()
+	world=G.new(world.mission,last_shift_choice,equipped)
 	world.state="active"
 	save_checkpoint()
 	if world.is_final():
@@ -172,6 +207,9 @@ func start_mission() -> void:
 		msg("Mara wartet am Depot. Alle Überlebenden müssen zur Abholung." if world.is_shift() else "Tavi wartet an der Klinik. Du steuerst zunächst das ganze Team.")
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and armory_open:
+		armory_open=false
+		return
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and notice_panel and notice_panel.visible:
 		notice_panel.hide()
 		return
@@ -207,7 +245,9 @@ func _physics_process(dt: float) -> void:
 			discard_checkpoint()
 		elif e=="lose":
 			discard_checkpoint()
-		if e=="archive":
+		if e=="medic":
+			msg("Tessa stabilisiert "+G.CREW[world.medic_target]+" · +35 LP (bis zum Maximum)")
+		elif e=="archive":
 			msg("Archiv gesichert. Wählt: öffentlich senden oder dem Rat anvertrauen.")
 		elif e=="decision":
 			msg("Daten öffentlich. Alle zur Abholung!" if world.final_choice=="public" else "Daten beim Rat. Alle zur Abholung!")
@@ -242,6 +282,13 @@ func button_rect(i: int) -> Rect2:
 func click(p: Vector2) -> void:
 	if notice_panel and notice_panel.visible:
 		return
+	if armory_open:
+		armory_click(p)
+		return
+	if world.state!="active" and ARMORY.has_point(p):
+		armory_open=true
+		armory_note=""
+		return
 	if world.state!="active" and NOTICES.has_point(p):
 		notice_panel.show()
 		return
@@ -275,10 +322,7 @@ func click(p: Vector2) -> void:
 			save()
 		elif Rect2(1140,615,124,88).has_point(p):
 			discard_checkpoint()
-			if world.is_final():
-				world=G.new("line_break",last_shift_choice)
-			else:
-				world.reset()
+			world=G.new(world.mission,last_shift_choice,equipped)
 			note=""
 		return
 	if y < 66:
@@ -317,6 +361,9 @@ func click(p: Vector2) -> void:
 		world.dispatch(q)
 
 func _input(e: InputEvent) -> void:
+	if armory_open and e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+		armory_open=false
+		return
 	if notice_panel and notice_panel.visible:
 		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
 			notice_panel.hide()
@@ -384,7 +431,7 @@ func marker_hit(q: Vector2,p: Vector2,title: String) -> bool:
 
 func city_label(i: int) -> String:
 	if i==0:
-		return "TRAM RUFEN" if world.t-world.tram_call>=10 else "TRAM AKTIV"
+		return "TRAM RUFEN" if world.t-world.tram_call>=world.tram_interval() else "TRAM %ds" % ceili(world.tram_interval()-(world.t-world.tram_call))
 	if world.is_final():
 		return "WERKSRUF AKTIV" if world.redirected else "WERKSRUF"
 	if world.is_shift():
@@ -465,6 +512,11 @@ func scenery() -> void:
 		if world.selected<0 or world.selected==i:
 			oval(a.p,19,7,Color("#96eed753"))
 		figure(a.p,AGENT_COL[i],true,a.pace,i)
+		if G.MODULE_IDS[i] in world.loadout:
+			draw_arc(a.p,21,0,TAU,24,AGENT_COL[i],1.6,true)
+		if world.medic_target==i and world.t-world.medic_at<1.6:
+			draw_arc(a.p+Vector2(0,-10),30+world.t-world.medic_at,0,TAU,32,MINT,3,true)
+			label(a.p+Vector2(0,-42),"+ LP",MINT)
 		if world.t-a.hit<0.15:
 			draw_arc(a.p+Vector2(0,-12),14,0,TAU,20,ROSE,2,true)
 		draw_rect(Rect2(a.p+Vector2(-13,-37),Vector2(26,4)),BG)
@@ -493,7 +545,7 @@ func scenery() -> void:
 	for f in world.fx:
 		draw_line(f.a+Vector2(0,-14),f.b+Vector2(0,-13),f.color,2.4,true)
 	var dt: float = world.t-world.tram_call
-	node_marker(G.BOARDS[0],city_label(0),MINT,dt>=10)
+	node_marker(G.BOARDS[0],city_label(0),MINT,dt>=world.tram_interval())
 	node_marker(G.BOARDS[1],city_label(1),MINT,not world.redirected if world.is_final() else not world.market_open)
 	draw_set_transform(Vector2.ZERO)
 
@@ -529,7 +581,10 @@ func _draw() -> void:
 	draw_rect(Rect2(0,HUD_Y,1280,114),BG)
 	for i in range(4):
 		var a: Dictionary = world.agents[i]
-		button(button_rect(i),G.CREW[i],str(ceili(a.hp))+" LP",world.selected==i or world.selected<0,AGENT_COL[i])
+		var r := button_rect(i)
+		button(r,G.CREW[i],G.ROLES[i]+" · "+str(ceili(a.hp)),world.selected==i or world.selected<0,AGENT_COL[i])
+		if G.MODULE_IDS[i] in world.loadout:
+			draw_rect(Rect2(r.end-Vector2(16,16),Vector2(10,10)),MUTED if i==2 and world.medic_used else AGENT_COL[i])
 	button(Rect2(625,615,170,88),"Sammeln","Vier als Team")
 	button(Rect2(806,615,182,88),"Weiter" if world.paused else "Pause","Befehle planen",world.paused)
 	button(Rect2(1002,615,123,88),"Ton aus" if muted else "Ton an")
@@ -574,6 +629,7 @@ func _draw() -> void:
 			elif world.is_shift():
 				consequence = "Die Arbeiter sind frei. Mara hat die Schichtliste." if world.market_open else "Das Depot bleibt geschlossen. Mara hat die Schichtliste."
 			center(Vector2(640,440),consequence,22,GOLD)
+			center(Vector2(640,476),"%d Modulplätze verfügbar · %d ausgerüstet" % [module_slots(),equipped.size()],19,MUTED)
 			button(START,"Noch einmal","")
 		else:
 			center(Vector2(640,278),"EINSATZ BEENDET",47,ROSE)
@@ -593,3 +649,25 @@ func _draw() -> void:
 		else:
 			button(NEXT,"02 · Gesperrt","Erst Einsatz 01")
 		button(NOTICES,"Lizenzen")
+		button(ARMORY,"Module","%d/%d Plätze" % [equipped.size(),module_slots()],module_slots()>equipped.size())
+	if armory_open:
+		draw_armory()
+
+func draw_armory() -> void:
+	draw_rect(Rect2(0,0,1280,720),Color("#0c1123f5"))
+	center(Vector2(640,78),"AGENTEN · MODULE",42,INK)
+	center(Vector2(640,119),"Ausgerüstet %d / %d · Ein Platz je erstem Erfolg in Szene 01 und 02" % [equipped.size(),module_slots()],23,GOLD)
+	center(Vector2(640,153),"Zwischen Einsätzen frei umstecken. Im Einsatz wirken Module automatisch.",21,MUTED)
+	for i in range(4):
+		var r := module_rect(i)
+		var active: bool=G.MODULE_IDS[i] in equipped
+		draw_rect(r,Color("#283c48") if active else Color("#1b263b"))
+		draw_rect(r,AGENT_COL[i] if active else Color("#53677c"),false,2)
+		draw_circle(r.position+Vector2(48,57),31,Color(AGENT_COL[i],0.18))
+		figure(r.position+Vector2(48,67),AGENT_COL[i],true,0,i)
+		txt(r.position+Vector2(87,35),G.CREW[i]+" · "+G.ROLES[i],23,AGENT_COL[i])
+		txt(r.position+Vector2(87,71),G.MODULE_NAMES[i],28,INK)
+		txt(r.position+Vector2(18,107),G.MODULE_DESCRIPTIONS[i],20,MUTED)
+		txt(r.position+Vector2(18,140),"AKTIV · ABWÄHLEN" if active else ("ANTIPPEN · AUSRÜSTEN" if equipped.size()<module_slots() else "KEIN FREIER PLATZ"),19,MINT if active else MUTED)
+	center(Vector2(640,584),armory_note if not armory_note.is_empty() else "Auswahl gilt ab dem nächsten Einsatz.",21,GOLD)
+	button(ARMORY_CLOSE,"Zurück","",true)
